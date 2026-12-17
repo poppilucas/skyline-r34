@@ -29,6 +29,8 @@
   #ligar{ margin-top:34px; padding:15px 26px; font-size:11px; letter-spacing:.42em; text-transform:uppercase; position:relative; }
   #ligar::after{ content:""; position:absolute; left:0; bottom:-1px; height:1px; width:100%; background:#d9dcdf; transform-origin:left; animation:pulso 2.4s ease-in-out infinite; }
   @keyframes pulso{ 0%{transform:scaleX(0);opacity:1} 70%{transform:scaleX(1);opacity:.9} 100%{transform:scaleX(1);opacity:0} }
+  #ligar.espera{ opacity:.2; pointer-events:none !important; }
+  #credito a{ color:inherit; text-decoration:none; pointer-events:auto; }
   #intro .carregando{ font-size:10px; letter-spacing:.35em; color:var(--t2); height:12px; text-transform:uppercase; }
   .some{ opacity:0; pointer-events:none !important; }
   .some *{ pointer-events:none !important; }
@@ -65,7 +67,7 @@
   <div id="intro">
     <div class="titulo">R34</div>
     <div class="sub">GT-R · Nismo · RB26DETT</div>
-    <button id="ligar">Toque para ligar</button>
+    <button id="ligar" class="espera">Toque para ligar</button>
     <div class="carregando mono" id="carregando">carregando…</div>
   </div>
   <div id="hud" class="some">

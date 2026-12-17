@@ -1,6 +1,6 @@
 # Skyline GT-R R34 · Névoa
 
-Site interativo de fã do Nissan Skyline GT-R R34 Nismo. O primeiro passo é o **Hero**: o carro parado numa planície de neve com névoa. Ao tocar em "Ligar", toca a partida do RB26, os faróis acendem cortando a névoa e a câmera se aproxima. Quando você acelera, o mundo passa (chão, névoa, flocos de neve) e dá a sensação de velocidade.
+Site interativo de fã do Nissan Skyline GT-R R34. O primeiro passo é o **Hero**: o carro parado numa planície de neve com névoa. Ao tocar em "Ligar", toca a partida do RB26, os faróis acendem cortando a névoa e a câmera se aproxima. Quando você acelera, o mundo passa (chão, névoa, flocos de neve) e dá a sensação de velocidade.
 
 **Site:** https://poppilucas.github.io/skyline-r34/
 
@@ -14,7 +14,8 @@ Site interativo de fã do Nissan Skyline GT-R R34 Nismo. O primeiro passo é o *
 
 - `js/main.js`: cena, chegada (tela escura, partida, faróis, câmera), física, câmbio, câmera, painel.
 - `js/ambiente.js`: chão infinito com dunas e ondinhas de vento, névoa em camadas, feixes de luz volumétricos dos faróis, neve caindo (com rastros em velocidade), neve levantada pelas rodas, marcas de pneu e tratamento de imagem (quase preto e branco, granulado, vinheta).
-- `js/carro3d.js`: **carro provisório** montado com formas simples, nas medidas do R34. Ele será trocado pelo modelo 3D do R34 Nismo (`modelo/r34.glb`).
+- `js/carro3d.js`: carrega o modelo 3D (`modelo/r34.glb`), troca pintura, vidros e luzes e separa as rodas para girar. Tem também um carro provisório feito com formas simples (`?provisorio` na URL), usado se o modelo não carregar.
+- `ferramentas/prepara_r34.mjs`: prepara o modelo para a web com [glTF-Transform](https://gltf-transform.dev) (metros, orientação, compressão).
 - `js/som.js` + `som/`: o motor de som do RB26 (o mesmo do projeto [rb26-som-motor](https://github.com/poppilucas/rb26-som-motor), versão v28), mais o vento.
 - `vendor/three/`: [three.js](https://threejs.org) r187 (licença MIT, ver `vendor/three/LICENSE`).
 
@@ -23,5 +24,6 @@ Para rodar localmente, sirva a pasta com qualquer servidor estático (por exempl
 ## Créditos e aviso
 
 - Projeto pessoal de fã, sem fins comerciais. Não tem nenhuma relação com a Nissan ou a Nismo. "Nissan", "Skyline", "GT-R" e "Nismo" são marcas dos seus donos.
+- **Modelo 3D:** "Nissan Skyline R34 GT-R", de [Lexyc16](https://sketchfab.com/Lexyc16) ([Sketchfab](https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c)), licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Modificado: convertido, otimizado e com pintura, vidros e luzes trocados (detalhes em `modelo/LEIA.md`).
 - A partida do motor foi recriada a partir do espectro de "Car Starting/Ignition On and Off with Idle - Exhaust Mic", de EvanBoyerman ([Freesound 754779](https://freesound.org/s/754779/), CC BY 4.0). A onda é nova, com a fase reconstruída.
 - three.js © autores do three.js, licença MIT.

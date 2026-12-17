@@ -133,7 +133,8 @@ export function criarFeixe(){
         float ao=pow(1.0-clamp(t/${L.toFixed(1)},0.0,1.0),1.5)*smoothstep(0.0,1.0,t);
         vec3 q=vec3(P.x,P.y,P.z-uTravel)*0.32+vec3(uTempo*0.05,0.0,uTempo*0.03);
         float n=0.5+0.7*ruido3(q)+0.3*ruido3(q*2.3);
-        float a=uLuz*0.2*corpo*ao*n*smoothstep(0.0,0.6,P.y)*smoothstep(0.4,2.5,sP);
+        float contra=mix(1.0,0.12,smoothstep(0.2,0.85,-dot(rd,vD)));            // olhando de frente para o farol: nao vira uma parede branca
+        float a=uLuz*0.2*corpo*ao*n*contra*smoothstep(0.0,0.6,P.y)*smoothstep(0.4,2.5,sP);
         gl_FragColor=vec4(vec3(0.86,0.9,1.0)*a,1.0); }`});
   const mesh=new THREE.Mesh(g,m); mesh.renderOrder=5; mesh.frustumCulled=false; return {mesh,uni};
 }
@@ -181,7 +182,7 @@ function materialFumaca(tex,uniCom){
         mv.xy+=q*iP.x; gl_Position=projectionMatrix*mv;
         float k=floor(fract(iP.w*7.13)*4.0); vUv=(uv+vec2(mod(k,2.0),floor(k/2.0)))*0.5;
         float lit=farois(c); vec3 dc=c-uCauda; float cauda=uFreio/(1.0+0.25*dot(dc,dc));
-        vC=vec3(uAmb)+vec3(0.9,0.94,1.0)*lit*0.55+vec3(1.0,0.1,0.06)*cauda*0.9;
+        vC=vec3(uAmb)+vec3(0.9,0.94,1.0)*lit*0.38+vec3(1.0,0.1,0.06)*cauda*0.9;
         float d=-mv.z; vA=iP.y*exp(-d*0.012)*smoothstep(0.5,3.0,d); }`,
     fragmentShader:`uniform sampler2D uTex; varying vec2 vUv; varying float vA; varying vec3 vC;
       void main(){ vec4 t=texture2D(uTex,vUv); float a=t.a*vA; if(a<0.003) discard; gl_FragColor=vec4(vC*(0.7+0.45*t.r),a); }`});
@@ -203,7 +204,7 @@ export class Fumacas{
 export class Nevoa extends Fumacas{ // nuvens grandes e baixas que passam com a velocidade
   constructor(tex,uni){ super(70,tex,uni,4); this.it=[];
     for(let i=0;i<this.qtd;i++) this.it.push(i<18?this.naFrente():this.novo(-130+Math.random()*160,true)); }
-  naFrente(){ return {x:(Math.random()*2-1)*7, y:0.2+Math.random()*1.3, z:-3-Math.random()*24, s:3+Math.random()*5, a:0.1+Math.random()*0.1, r:Math.random()*6.28, w:Math.random(), vx:(Math.random()-0.5)*0.3}; } // nevoa baixa na frente do carro, onde os farois batem
+  naFrente(){ return {x:(Math.random()*2-1)*7, y:0.2+Math.random()*1.3, z:-4-Math.random()*24, s:3+Math.random()*5, a:0.06+Math.random()*0.07, r:Math.random()*6.28, w:Math.random(), vx:(Math.random()-0.5)*0.3}; } // nevoa baixa na frente do carro, onde os farois batem
   novo(z,ini){ const perto=Math.random()<0.35;
     return {x:(Math.random()*2-1)*(perto?14:70), y:perto?0.3+Math.random()*1.2:0.5+Math.random()*7, z, s:perto?5+Math.random()*8:10+Math.random()*24,
       a:perto?0.10+Math.random()*0.10:0.07+Math.random()*0.12, r:Math.random()*6.28, w:Math.random(), vx:(Math.random()-0.3)*0.6}; }
