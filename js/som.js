@@ -1,0 +1,55 @@
+// Som: o motor RB26 (v28, mesmo do app rb26-som-motor) num AudioWorklet + vento da nevoa.
+// Os arquivos em som/ sao scripts classicos que deixam EngineDSP, RB26, Carro etc. no escopo global.
+/* global bqNew, bqSet, bqPeak, bqRun, EngineDSP, RB26, irEstereo, RB26_ESTEREO */
+
+function codigoWorklet(){
+  const partes=[bqNew,bqSet,bqPeak,bqRun].map(f=>f.toString());
+  partes.push(EngineDSP.toString(),'const RB26='+JSON.stringify(RB26)+';',`
+  class RB26Proc extends AudioWorkletProcessor{
+    constructor(){super();this.d=new EngineDSP(sampleRate,RB26);
+      this.port.onmessage=e=>{const m=e.data;if(m.set)this.d.set(m.set);if(m.bov)this.d.bovTrig(m.bov);if(m.bovCut)this.d.bovCut();if(m.arranque)this.d.arranque();if(m.pararPartida)this.d.pararPartida();};}
+    process(inp,out){const o=out[0][0];this.d.process(o,o.length);for(let c=1;c<out[0].length;c++)out[0][c].set(o);return true;}
+  }
+  registerProcessor('rb26',RB26Proc);`);
+  return 'data:application/javascript;base64,'+btoa(unescape(encodeURIComponent(partes.join('\n'))));
+}
+
+export class Som{
+  constructor(){ this.ctx=null; this.no=null; this.mudo=false; this.mestre=null; this.vento=null; this.ventoF=null; }
+  async iniciar(){
+    if(this.ctx){ if(this.ctx.state!=='running') await this.ctx.resume(); return; }
+    try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){} // iPhone: toca mesmo no modo silencioso
+    const ctx=this.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
+    await ctx.audioWorklet.addModule(codigoWorklet());
+    this.no=new AudioWorkletNode(ctx,'rb26',{outputChannelCount:[2]});
+    this.mestre=new GainNode(ctx,{gain:this.mudo?0:1});
+    const vol=new GainNode(ctx,{gain:0.7}), seco=new GainNode(ctx), molhado=new GainNode(ctx), conv=ctx.createConvolver(); conv.normalize=false;
+    const op=RB26_ESTEREO.natural, [L,R]=irEstereo(ctx.sampleRate,op), b=ctx.createBuffer(2,L.length,ctx.sampleRate);
+    b.getChannelData(0).set(L); b.getChannelData(1).set(R); conv.buffer=b; seco.gain.value=op.seco; molhado.gain.value=op.molhado;
+    this.no.connect(seco).connect(vol); this.no.connect(conv).connect(molhado).connect(vol); vol.connect(this.mestre).connect(ctx.destination);
+    this.criarVento();
+    await ctx.resume();
+  }
+  criarVento(){ // vento frio: ruido rosa em estereo, passa-banda que respira devagar
+    const ctx=this.ctx, n=ctx.sampleRate*6, buf=ctx.createBuffer(2,n,ctx.sampleRate);
+    for(let c=0;c<2;c++){ const d=buf.getChannelData(c); let b0=0,b1=0,b2=0;
+      for(let i=0;i<n;i++){ const w=Math.random()*2-1; b0=.997*b0+w*.029; b1=.985*b1+w*.032; b2=.95*b2+w*.048; d[i]=(b0+b1+b2)*.6; }
+      const f=2048; for(let i=0;i<f;i++){ const a=i/f; d[i]=d[i]*a+d[n-f+i]*(1-a); } } // emenda sem estalo
+    const src=new AudioBufferSourceNode(ctx,{buffer:buf,loop:true});
+    this.ventoF=new BiquadFilterNode(ctx,{type:'bandpass',frequency:420,Q:0.6});
+    const lp=new BiquadFilterNode(ctx,{type:'lowpass',frequency:2200});
+    this.vento=new GainNode(ctx,{gain:0});
+    src.connect(this.ventoF).connect(lp).connect(this.vento).connect(this.mestre); src.start();
+    const t=ctx.currentTime; this.vento.gain.setValueAtTime(0,t); this.vento.gain.linearRampToValueAtTime(0.22,t+2.5);
+  }
+  quadro(carro,tempo){ // chamado a cada quadro
+    if(!this.no){ carro.eventos.length=0; return; }
+    this.no.port.postMessage({set:carro.som()});
+    while(carro.eventos.length) this.no.port.postMessage(carro.eventos.shift());
+    if(this.ventoF){ const v=carro.v*3.6, t=this.ctx.currentTime; // o vento sobe com a velocidade e "respira"
+      this.ventoF.frequency.setTargetAtTime(380+90*Math.sin(tempo*0.37)+60*Math.sin(tempo*0.91)+v*4,t,0.3);
+      this.vento.gain.setTargetAtTime(0.22+0.10*Math.sin(tempo*0.23)+Math.min(0.5,v/400),t,0.4); }
+  }
+  alternarMudo(){ this.mudo=!this.mudo; if(this.mestre) this.mestre.gain.setTargetAtTime(this.mudo?0:1,this.ctx.currentTime,0.05); return this.mudo; }
+  pausar(p){ if(this.ctx) p?this.ctx.suspend():this.ctx.resume(); }
+}
