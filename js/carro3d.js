@@ -10,7 +10,7 @@ const ENTRE=1.3325, RAIO=0.325, BITOLA=0.765;
 
 function materiais(){
   return {
-    pintura:new THREE.MeshPhysicalMaterial({color:0x040405,metalness:0.0,roughness:0.45,specularIntensity:0.3,clearcoat:1,clearcoatRoughness:0.02,envMapIntensity:1}), // preto solido: a base quase nao brilha, o verniz faz os reflexos nitidos
+    pintura:new THREE.MeshPhysicalMaterial({color:0x040405,metalness:0.0,roughness:0.45,specularIntensity:0.08,clearcoat:1,clearcoatRoughness:0.02,envMapIntensity:1}), // preto solido: a base quase nao brilha, o verniz faz os reflexos nitidos
     vidro:new THREE.MeshPhysicalMaterial({color:0x06070a,metalness:0.2,roughness:0.03,clearcoat:1,envMapIntensity:1.4}),
     preto:new THREE.MeshStandardMaterial({color:0x050505,roughness:0.85}),
     plastico:new THREE.MeshStandardMaterial({color:0x121314,roughness:0.5,metalness:0.1}),

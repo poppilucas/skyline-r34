@@ -115,37 +115,6 @@ export function ambienteReflexos(renderer){
   painel(30,4,0,18,22,1.6);  painel(4,26,-24,10,-4,0.9); painel(18,2.5,10,16,-20,1.1);
   const pm=new THREE.PMREMGenerator(renderer); const rt=pm.fromScene(cena,0.02); pm.dispose(); return rt.texture;
 }
-export function ambienteEstudio(renderer){
-  // "estudio na nevoa": o que o carro reflete (so a pintura, vidros, rodas e cromados usam; a neve fica com o de cima). Fundo escuro, brilho da nevoa no horizonte e caixas de luz como numa
-  // foto de carro: uma grande em cima (teto e capo), faixas compridas dos lados (a linha da cintura nas portas),
-  // faixas baixas (a luz da neve nas soleiras) e um recorte atras. As bordas sao suaves mas definidas, como softbox.
-  const cena=new THREE.Scene();
-  const ceu=new THREE.Mesh(new THREE.SphereGeometry(50,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,
-    vertexShader:'varying vec3 vP; void main(){ vP=normalize(position); gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader:'varying vec3 vP; void main(){ float y=vP.y; vec3 hor=vec3(0.11), topo=vec3(0.012), chao=vec3(0.02);'+
-      'vec3 c=y>0.0? mix(hor,topo,pow(y,0.35)) : mix(hor,chao,pow(-y,0.25)); c+=vec3(1.6)*exp(-pow((y-0.015)*22.0,2.0)); gl_FragColor=vec4(c,1.0); }'}));
-  cena.add(ceu);
-  const caixaLuz=new THREE.ShaderMaterial({side:THREE.DoubleSide,uniforms:{uB:{value:1},uS:{value:new THREE.Vector2(1,1)}},
-    vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-    fragmentShader:`uniform float uB; uniform vec2 uS; varying vec2 vUv;
-      void main(){ vec2 d=min(vUv,1.0-vUv)*uS;                                     // distancia ate a borda, em metros
-        float m=smoothstep(0.0,0.18,d.x)*smoothstep(0.0,0.18,d.y);                  // borda do tecido
-        float centro=1.0-0.25*length((vUv-0.5)*2.0);                                // um pouco mais forte no meio
-        gl_FragColor=vec4(vec3(uB*m*centro),1.0); }`});
-  const caixa=(w,h,pos,alvo,b)=>{ const mat=caixaLuz.clone(); mat.uniforms.uB.value=b; mat.uniforms.uS.value.set(w,h);
-    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),mat); m.position.set(...pos); m.lookAt(...alvo); cena.add(m); };
-  caixa(4.5,11,[0,9,0],[0,0,0],9);                 // em cima, comprida no sentido do carro (frente/tras = eixo z)
-  caixa(0.9,22,[-9,2.4,0],[0,1.2,0],14);            // faixas dos lados, na altura da cintura
-  caixa(0.9,22,[9,2.4,0],[0,1.2,0],14);
-  caixa(0.5,22,[-8,0.25,0],[0,0.6,0],3);           // faixas baixas: a neve clara refletida nas soleiras
-  caixa(0.5,22,[8,0.25,0],[0,0.6,0],3);
-  caixa(7,3.2,[0,3.2,13],[0,0.8,0],6);             // recorte atras
-  caixa(5,1.6,[0,2.6,-14],[0,0.8,0],2);           // frente, fraca
-  // as faixas de cima e dos lados giram um pouco em volta do eixo vertical: em vez de paralelas ao carro, cruzam a lataria
-  // em diagonal suave, como numa foto de estudio
-  cena.children.slice(1,4).forEach((m,k)=>m.rotateOnWorldAxis(new THREE.Vector3(0,1,0),[0.15,-0.1,0.1][k]));
-  const pm=new THREE.PMREMGenerator(renderer); const rt=pm.fromScene(cena,0.015); pm.dispose(); return rt.texture;
-}
 
 // ---------- ceu e chao ----------
 export function criarCeu(cor){
@@ -206,23 +175,6 @@ export function criarChao(uniFarol){
   return {mesh,uni,atualizar(travel,v){ uni.uTravel.value=travel; tex.offset.y=(travel*REP/TAM)%1; uni.uDetalhe.value=1-0.8*Math.min(1,(v||0)/30);
     uni.uBorrao.value=(v||0)/60/4*REP/TAM; m.normalScale.setScalar(0.32*(1-0.55*Math.min(1,(v||0)/55))); }};
 }
-
-// luz de fundo na nevoa: um clarao grande e macio sempre atras do carro (visto da camera), como a luz de um fotografo
-// atras do carro numa sessao com fumaca. Separa a silhueta do fundo. A nevoa que passa deixa o clarao irregular.
-export function criarLuzFundo(){
-  const uni={uForca:{value:0},uTempo:{value:0},uDeriva:{value:0}};
-  const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1),new THREE.ShaderMaterial({uniforms:uni,transparent:true,depthWrite:false,
-    blending:THREE.AdditiveBlending,fog:false,
-    vertexShader:'varying vec2 vUv; varying float vY; void main(){ vUv=uv; vec4 w=modelMatrix*vec4(position,1.0); vY=w.y; gl_Position=projectionMatrix*viewMatrix*w; }',
-    fragmentShader:'uniform float uForca,uTempo,uDeriva; varying vec2 vUv; varying float vY;\n'+GLSL_RUIDO+`
-      void main(){ vec2 p=(vUv-0.5)*2.0; float r=length(p*vec2(1.0,1.25));
-        float n=ruido2(vUv*vec2(3.0,2.0)+vec2(uTempo*0.04+uDeriva,0.0))*0.6+ruido2(vUv*vec2(7.0,5.0)-vec2(uTempo*0.07+uDeriva*1.7,0.0))*0.4;
-        float b=exp(-r*r*2.6)*(0.55+0.65*n)+exp(-r*r*14.0)*0.35;
-        b*=smoothstep(0.0,1.6,vY);                                   // some antes do chao: sem linha dura onde encosta
-        gl_FragColor=vec4(vec3(0.86,0.9,0.95)*b*uForca,1.0); }`}));
-  m.renderOrder=6; m.frustumCulled=false; return {mesh:m,uni};
-}
-
 
 // ---------- feixes de luz dos farois na nevoa ----------
 export function criarFeixe(){

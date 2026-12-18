@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { COR_NEVOA, ambienteReflexos, ambienteEstudio, criarCeu, criarChao, criarLuzFundo, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
+import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
 import { criarCarroProvisorio, carregarR34, sombraDeContato } from './carro3d.js';
 import { Som } from './som.js';
 /* global Carro, RB26_PARTIDA */
@@ -41,13 +41,12 @@ if(qs.has('provisorio')) carro3d=criarCarroProvisorio();
 else try{ carro3d=await carregarR34('modelo/r34.glb',f=>Lant.progresso(0.15+0.7*f)); }
 catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3d=criarCarroProvisorio(); }
 sombraDeContato(renderer,carro3d);   // sombra de contato feita do formato do carro (troca a mancha oval de antes)
-// o carro reflete um "estudio na nevoa" proprio (caixas de luz fortes); a neve e o resto continuam com o ambiente da cena
-const estudioCarro=[];
+// partes brilhantes do carro (pintura, vidros, rodas, cromados): refletem o proprio ambiente, fotografado mais abaixo
+const reflexoCarro=[];
 carro3d.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
-  if(!m.isMeshStandardMaterial||m.roughness>0.5||estudioCarro.includes(m)) continue;
-  m.envMap=null; m.userData.envBase=m.envMapIntensity*(m.transparent?0.45:m.metalness>0.5?0.5:1); estudioCarro.push(m); } });
-{ const env=ambienteEstudio(renderer); for(const m of estudioCarro){ m.envMap=env; m.needsUpdate=true; } }
-const brilhoEstudio=k=>{ for(const m of estudioCarro) m.envMapIntensity=m.userData.envBase*k; };
+  if(!m.isMeshStandardMaterial||m.roughness>0.5||reflexoCarro.includes(m)) continue;
+  m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); } });
+const brilhoReflexo=k=>{ for(const m of reflexoCarro) m.envMapIntensity=m.userData.envBase*k; };
 cena.add(carro3d.raiz); Lant.progresso(0.86);
 if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
   ?'<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'
@@ -64,25 +63,66 @@ const luzCauda=new THREE.PointLight(0xff2010,0,7,1.6); cena.add(luzCauda);
 // nevoa, neve, poeira
 const texFumaca=texturasFumaca();
 const nevoa=new Nevoa(texFumaca,uniFarol); cena.add(nevoa.mesh);
-const luzFundo=criarLuzFundo(); cena.add(luzFundo.mesh);
 const poeira=new Poeira(texFumaca,uniFarol); cena.add(poeira.mesh);
 const neve=criarNeve(toqueTela?1600:2600,uniFarol); cena.add(neve.pts,neve.linhas);
 nevoa.mat.uniforms.uAmb.value=0.34; poeira.mat.uniforms.uAmb.value=0.46;
 const ventoRas=criarVentoRasteiro(uniFarol,toqueTela?1:2); cena.add(ventoRas.grupo); // neve soprada rente ao chao
 
+// O que o carro reflete e o proprio ambiente: o ceu de nevoa, o horizonte e a neve,
+// fotografados uma vez (ainda na tela de carregando) de onde o carro esta, com a cena como fica depois da chegada.
+// Entram tambem as areas claras da nevoa de onde ja vem a luz da cena (as mesmas do reflexo antigo: atras e em cima,
+// do lado esquerdo e na frente alta) e a faixa clara rente ao horizonte. O ambiente na tela nao muda; so o carro o reflete.
+const REFLEXO={ganho:1.8,ceu:1,paineis:1.1,horizonte:0.6,lh:0.06};
+function reflexoDoAmbiente(cfg=REFLEXO){
+  const rt=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType});
+  const cubo=new THREE.CubeCamera(0.1,900,rt); cubo.position.set(0,0.8,0);
+  const extra=new THREE.Group(); extra.position.copy(cubo.position);
+  extra.add(new THREE.Mesh(new THREE.SphereGeometry(400,48,24),new THREE.ShaderMaterial({side:THREE.BackSide,transparent:true,depthWrite:false,fog:false,blending:THREE.AdditiveBlending,
+    uniforms:{uH:{value:cfg.horizonte},uLH:{value:cfg.lh},uCeu:{value:cfg.ceu},uG:{value:cfg.ganho}},
+    vertexShader:'varying vec3 vD; void main(){ vD=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader:`uniform float uH,uLH,uCeu,uG; varying vec3 vD;
+      void main(){ vec3 d=normalize(vD); float y=d.y;
+        float c=uCeu*mix(0.17,0.025,pow(max(y,0.0),0.45))       // a nevoa do ceu como o carro sempre refletiu (clara no horizonte, escura no alto)
+               +uH*exp(-pow((y-0.03)/uLH,2.0));                  // faixa clara rente ao horizonte
+        gl_FragColor=vec4(vec3(c*smoothstep(-0.02,0.01,y)/uG),1.0); }`})));
+  const painel=(w,h,x,y,z,b)=>{ const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color:new THREE.Color(b,b,b*1.04).multiplyScalar(cfg.paineis/cfg.ganho),side:THREE.DoubleSide,fog:false}));
+    m.position.set(x,y,z); m.lookAt(0,0,0); extra.add(m); };
+  painel(30,4,0,18,22,1.6); painel(4,26,-24,10,-4,0.9); painel(18,2.5,10,16,-20,1.1);
+  cena.add(extra);
+  const ocultos=[carro3d.raiz,...feixes.map(f=>f.mesh),nevoa.mesh,poeira.mesh,neve.pts,neve.linhas,ventoRas.grupo], vis=ocultos.map(o=>o.visible);
+  // sem a luz dos farois: a foto e tirada do meio do carro, e a neve acesa logo a frente apareceria refletida na porta
+  const antes={cor:cena.fog.color.clone(),dens:cena.fog.density,luz:uniFarol.uLuz.value,hemi:hemi.intensity,contra:contraLuz.intensity,lat:lateral.intensity,ceu:ceu.position.clone(),spots:spots.map(s=>s.intensity)};
+  ocultos.forEach(o=>o.visible=false);
+  cena.fog.color.copy(COR_NEVOA); cena.fog.density=0.026; hemi.intensity=0.7; contraLuz.intensity=0.45; lateral.intensity=0.25;
+  uniFarol.uLuz.value=0; spots.forEach(s=>s.intensity=0); ceu.position.copy(cubo.position);
+  cubo.update(renderer,cena);
+  cena.remove(extra); extra.traverse(o=>{ if(o.isMesh){ o.geometry.dispose(); o.material.dispose(); } });
+  ocultos.forEach((o,k)=>o.visible=vis[k]);
+  cena.fog.color.copy(antes.cor); cena.fog.density=antes.dens; uniFarol.uLuz.value=antes.luz;
+  hemi.intensity=antes.hemi; contraLuz.intensity=antes.contra; lateral.intensity=antes.lat; ceu.position.copy(antes.ceu); spots.forEach((s,k)=>s.intensity=antes.spots[k]);
+  const pm=new THREE.PMREMGenerator(renderer), env=pm.fromCubemap(rt.texture).texture; pm.dispose(); rt.dispose();
+  for(const m of reflexoCarro){ m.envMap=env; m.userData.envBase=m.userData.envOrig*cfg.ganho; m.needsUpdate=true; }
+}
+reflexoDoAmbiente();
+
 // pos-processamento
+// A cena e desenhada numa imagem com MSAA (bordas do carro limpas, sem serrilhado) e dali segue a cadeia de sempre.
+// So essa imagem tem MSAA, para gastar pouca memoria no celular.
+const alvoCena=new THREE.WebGLRenderTarget(1,1,{type:THREE.HalfFloatType,samples:4});
+class PassoCena extends RenderPass{ render(r,escrita,leitura,dt,mascara){ super.render(r,escrita,alvoCena,dt,mascara); } }
 const composer=new EffectComposer(renderer); composer.setPixelRatio(PR);
-composer.addPass(new RenderPass(cena,camera));
-composer.addPass(new ShaderPass({uniforms:{tDiffuse:{value:null}}, // limita brilhos extremos (reflexo especular no verniz) que estouram o bloom e escurecem a tela
+composer.addPass(new PassoCena(cena,camera));
+const limite=new ShaderPass({uniforms:{tDiffuse:{value:null}}, // limita brilhos extremos (reflexo especular no verniz) que estouram o bloom e escurecem a tela
   vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader:'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); if(any(isnan(c.rgb))||any(isinf(c.rgb))) c.rgb=vec3(0.0); gl_FragColor=vec4(min(c.rgb,vec3(10.0)),c.a); }'}));
+  fragmentShader:'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); if(any(isnan(c.rgb))||any(isinf(c.rgb))) c.rgb=vec3(0.0); gl_FragColor=vec4(min(c.rgb,vec3(10.0)),c.a); }'},'leAlvoCena');
+limite.uniforms.tDiffuse.value=alvoCena.texture; composer.addPass(limite);
 const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.8,0.55,0.86); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const trat=new ShaderPass(TratamentoShader); composer.addPass(trat);
 
 function redimensionar(){
   // Tela (js/tela.js): tamanho do app; com o celular deitado ele continua em pe
-  const w=Tela.w, h=Tela.h; renderer.setSize(w,h,false); composer.setSize(w,h); camera.aspect=w/h;
+  const w=Tela.w, h=Tela.h; renderer.setSize(w,h,false); composer.setSize(w,h); alvoCena.setSize(Math.round(w*PR),Math.round(h*PR)); camera.aspect=w/h;
   trat.uniforms.uAspecto.value=w/h; neve.uni.uPx.value=h*PR/900; atualizarFov(0);
 }
 let fovBase=30;
@@ -267,7 +307,7 @@ function atualizar(dt){
   // chegada: tudo escuro ate o motor pegar; os farois acendem e o ambiente vai aparecendo enquanto a camera da a volta
   const revela=tp<0?0:ease((tp-1.5)/4.2), amb=0.03+0.97*revela;
   cena.fog.color.copy(COR_NEVOA).multiplyScalar(amb); cena.fog.density=THREE.MathUtils.lerp(0.06,0.026,revela);
-  hemi.intensity=0.7*amb; contraLuz.intensity=0.45*amb; lateral.intensity=0.25*amb; cena.environmentIntensity=0.9*(0.12+0.88*revela); brilhoEstudio(0.12+0.88*revela);
+  hemi.intensity=0.7*amb; contraLuz.intensity=0.45*amb; lateral.intensity=0.25*amb; cena.environmentIntensity=0.9*(0.12+0.88*revela); brilhoReflexo(0.12+0.88*revela);
   nevoa.mat.uniforms.uAmb.value=0.34*amb; poeira.mat.uniforms.uAmb.value=0.46*amb;
   // vento de lado com rajadas lentas: empurra a neve que cai e a neve solta rente ao chao
   const raj=THREE.MathUtils.clamp(0.5+0.32*Math.sin(relogio*0.21)+0.22*Math.sin(relogio*0.53+1.3)+0.12*Math.sin(relogio*1.37+0.4),0,1);
@@ -297,10 +337,6 @@ function atualizar(dt){
   camera.lookAt(camAlvo);
   atualizarFov(vel*0.22);
   ceu.position.copy(camera.position);
-  { // luz de fundo: sempre atras do carro, olhando da camera; acende junto com a cena
-    const dx=-camera.position.x, dz=-camera.position.z, l=Math.hypot(dx,dz)||1;
-    luzFundo.mesh.position.set(dx/l*7,1.9,dz/l*7); luzFundo.mesh.quaternion.copy(camera.quaternion); luzFundo.mesh.scale.set(17,9,1);
-    luzFundo.uni.uForca.value=0.075*revela; luzFundo.uni.uTempo.value=relogio; luzFundo.uni.uDeriva.value=travel*0.004; }
 
   // painel e topo aparecem no fim da volta
   if(carro.ligado&&tp>4.8&&!topoMostrado){ topoMostrado=true; document.querySelector('header').classList.remove('some'); $('credito').classList.remove('some'); }
@@ -319,5 +355,5 @@ Lant.progresso(0.95); composer.render(0); Lant.progresso(1);
 Lant.pronto.then(()=>{ if(estado==='carregando') estado='espera'; });
 requestAnimationFrame(quadro);
 window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
-window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao};
+window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao}; window.__reflexoCarro=reflexoCarro; window.__reflexo=c=>{ reflexoDoAmbiente({...REFLEXO,...c}); };
 window.__estado=()=>({estado,tp:tPegou<0?-1:+(relogio-tPegou).toFixed(2),v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});
