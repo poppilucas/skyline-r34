@@ -12,7 +12,6 @@ Site interativo de fã do Nissan Skyline GT-R R34.
 - **Câmbio manual:** em ponto morto (N) o motor só gira solto; para andar, suba para a 1ª. Parado sem acelerar, volta sozinho da 2ª pra cima para a 1ª. Segurando no corte de giro, aparece o lembrete para subir a marcha.
 - **Computador:** ↑ ou espaço acelera, ↓ freia, → / ← (ou E / Q) sobe e reduz marcha. Arraste para girar a câmera (volta inteira); rodinha do mouse ou pinça do trackpad para zoom.
 - **Celular:** sempre na vertical; se o celular deitar, o site gira junto e continua em pé (`js/tela.js`, porque o Safari não deixa travar a orientação). Setas de marcha ▲ ▼ à esquerda (com a marcha no meio); *Frear* e *Acelerar* retangulares à direita, como pedais. Arraste com um dedo para girar a câmera, pinça com dois dedos para zoom.
-- O câmbio é automático: sobe perto do corte e reduz quando o giro cai.
 
 ## O que tem aqui
 
@@ -20,12 +19,16 @@ Site interativo de fã do Nissan Skyline GT-R R34.
 - `js/main.js`: cena, abertura (partida, passagem da tela preta para o 3D, volta da câmera), física, câmbio, câmera, painel.
 - `js/ambiente.js`: chão infinito com dunas e ondinhas de vento, textura de neve gerada no código (grãos finos de perto, tufos e cavidades de longe, cristais de gelo que brilham no farol), neve solta correndo com o vento por cima do chão (em rajadas), névoa em camadas, feixes de luz volumétricos dos faróis, neve caindo (com rastros em velocidade), neve levantada pelas rodas, marcas de pneu e tratamento de imagem (quase preto e branco, granulado, vinheta).
 - `js/carro3d.js`: carrega o modelo 3D (`modelo/r34.glb`), troca pintura, vidros e luzes, põe o anel de luz (halo) nas lanternas e separa as rodas para girar. Realismo: a pintura preta tem verniz e reflete o próprio ambiente do site (névoa, horizonte e neve, fotografados uma vez de onde o carro está, em `main.js`), a sombra de ambiente vem gravada nos vértices e a sombra de contato é feita do formato do carro visto de baixo. A imagem da cena tem MSAA, para as bordas do carro não serrilharem. Tem também um carro provisório feito com formas simples (`?provisorio` na URL), usado se o modelo não carregar.
+- `ferramentas/construir.mjs`: junta e comprime `js/main.js` e tudo o que ele importa (inclusive o three.js) em `dist/main.js`, que é o que o `index.html` carrega. **Rode depois de mudar qualquer arquivo em `js/`** (precisa do pacote [esbuild](https://esbuild.github.io)).
+- `ferramentas/texturas_r34.mjs`: diminui as texturas do modelo que aparecem pequenas na tela (pneus e uma malha de detalhes: 1024 → 512).
 - `ferramentas/ao_r34.mjs`: calcula a sombra de ambiente (AO) de cada vértice do modelo (o carro e o chão escondendo o céu) e grava no atributo `_AO`.
 - `ferramentas/prepara_r34.mjs`: prepara o modelo para a web com [glTF-Transform](https://gltf-transform.dev) (metros, orientação, compressão).
 - `js/som.js` + `som/`: o motor de som do RB26 (o mesmo do projeto [rb26-som-motor](https://github.com/poppilucas/rb26-som-motor), versão v28), mais o vento. Diferença do site: o espirro da válvula só acontece se o assovio da turbina já estava soando (`espAssovioMin` em `som/carro.js`, por volta de 5800 rpm com a turbina cheia).
 - `vendor/three/`: [three.js](https://threejs.org) r187 (licença MIT, ver `vendor/three/LICENSE`).
 
-Para rodar localmente, sirva a pasta com qualquer servidor estático (por exemplo `python3 -m http.server`) e abra `http://localhost:8000`.
+Para rodar localmente, sirva a pasta com qualquer servidor estático (por exemplo `python3 -m http.server`) e abra `http://localhost:8000`. Depois de mudar o código em `js/`, rode `node ferramentas/construir.mjs` para atualizar `dist/main.js`.
+
+Abertura rápida: o modelo e a sombra começam a baixar junto com o código (`<link rel="preload">`), o código vai num arquivo só e comprimido, a sombra de contato vem pronta em `modelo/sombra.png` (abra o site com `?gerarSombra` para refazê-la e baixar o arquivo) e os shaders são compilados uma vez só, já para a imagem onde a cena é desenhada.
 
 ## Créditos e aviso
 

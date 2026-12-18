@@ -10,7 +10,7 @@ const ENTRE=1.3325, RAIO=0.325, BITOLA=0.765;
 
 function materiais(){
   return {
-    pintura:new THREE.MeshPhysicalMaterial({color:0x040405,metalness:0.0,roughness:0.45,specularIntensity:0.08,clearcoat:1,clearcoatRoughness:0.02,envMapIntensity:1}), // preto solido: a base quase nao brilha, o verniz faz os reflexos nitidos
+    pintura:new THREE.MeshPhysicalMaterial({color:0x040405,metalness:0.0,roughness:0.45,specularIntensity:0.08,clearcoat:0.9,clearcoatRoughness:0.08,envMapIntensity:1}), // preto solido: a base quase nao brilha; o verniz reflete macio (sem espelhar demais)
     vidro:new THREE.MeshPhysicalMaterial({color:0x06070a,metalness:0.2,roughness:0.03,clearcoat:1,envMapIntensity:1.4}),
     preto:new THREE.MeshStandardMaterial({color:0x050505,roughness:0.85}),
     plastico:new THREE.MeshStandardMaterial({color:0x121314,roughness:0.5,metalness:0.1}),
@@ -190,9 +190,11 @@ function usarAO(material,forca){
 }
 // sombra de contato: olha o carro de baixo para cima e marca o quao perto do chao cada parte esta (pneus = escuro total,
 // assoalho = escuro, laterais altas = nada); depois borra em duas larguras (contato + sombra aberta da luz da nevoa).
-// Feita uma vez so; vira um plano com textura embaixo do carro, que anda junto com ele.
-export function sombraDeContato(renderer,carro){
-  const LX=5.6, LZ=2.7, NX=256, NZ=128, ALT=0.75;
+// O resultado do R34 vem pronto em modelo/sombra.png (calcular na hora trava a placa de video ate ler a imagem de volta);
+// gerarSombra so roda com ?gerarSombra (para refazer o arquivo) ou no carro provisorio.
+const SOMBRA={LX:5.6, LZ:2.7, NX:256, NZ:128, ALT:0.75};
+export function gerarSombra(renderer,carro){
+  const {LX,LZ,NX,NZ,ALT}=SOMBRA;
   const rt=new THREE.WebGLRenderTarget(NZ,NX), cam=new THREE.OrthographicCamera(-LZ/2,LZ/2,LX/2,-LX/2,0,ALT+0.1);
   cam.position.set(0,-0.05,0); cam.up.set(1,0,0); cam.lookAt(0,1,0);
   const cena=new THREE.Scene(), raiz=carro.raiz, pai=raiz.parent, rot=raiz.rotation.y, pos=raiz.position.clone();
@@ -214,13 +216,20 @@ export function sombraDeContato(renderer,carro){
       for(let c=0;c<NX;c++){ let s=0; for(let r=-raio;r<=raio;r++) s+=b[Math.min(NZ-1,Math.max(0,r))*NX+c];
         for(let r=0;r<NZ;r++){ a[r*NX+c]=s/(2*raio+1); s+=b[Math.min(NZ-1,r+raio+1)*NX+c]-b[Math.max(0,r-raio)*NX+c]; } } }
     return a; };
-  const perto=borra(base,2,3), aberta=borra(base,9,3), d=new Uint8Array(NX*NZ*4);
+  const perto=borra(base,2,3), aberta=borra(base,9,3), d=new Uint8ClampedArray(NX*NZ*4);
   for(let i=0;i<NX*NZ;i++){ const r=Math.floor(i/NX), c=i%NX, borda=Math.min(1,Math.min(r,NZ-1-r)/10)*Math.min(1,Math.min(c,NX-1-c)/10);
     const a=1-(1-Math.pow(perto[i],1.3)*0.95)*(1-aberta[i]*0.6), v=Math.round(255*Math.min(1,a)*borda); d[i*4]=d[i*4+1]=d[i*4+2]=v; d[i*4+3]=255; }
-  const tex=new THREE.DataTexture(d,NX,NZ); tex.magFilter=THREE.LinearFilter; tex.minFilter=THREE.LinearFilter; tex.needsUpdate=true;
+  const tex=new THREE.DataTexture(d,NX,NZ); tex.needsUpdate=true;
+  return tex;
+}
+// a sombra como imagem PNG (para salvar em modelo/sombra.png)
+export function sombraPNG(tex){ const {NX,NZ}=SOMBRA, c=document.createElement('canvas'); c.width=NX; c.height=NZ;
+  c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(tex.image.data),NX,NZ),0,0); return c.toDataURL('image/png'); }
+export function sombraDeContato(carro,tex){
+  const {LX,LZ}=SOMBRA; tex.flipY=false; tex.magFilter=THREE.LinearFilter; tex.minFilter=THREE.LinearFilter; tex.generateMipmaps=false; tex.needsUpdate=true;
   const g=new THREE.PlaneGeometry(LX,LZ); g.rotateX(-Math.PI/2);
   const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0x000000,alphaMap:tex,transparent:true,depthWrite:false,opacity:0.92}));
-  m.position.y=0.008; m.renderOrder=1; raiz.add(m); return m;
+  m.position.y=0.008; m.renderOrder=1; carro.raiz.add(m); return m;
 }
 export async function carregarR34(url,progresso){
   const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url,e=>{ if(progresso&&e.total) progresso(e.loaded/e.total); });

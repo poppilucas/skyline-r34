@@ -72,7 +72,10 @@
   body.touch .linhaInfo{ justify-content:center; } body.touch .barra{ margin-left:auto; margin-right:auto; }
   #credito{ position:absolute; left:24px; top:calc(var(--sa-t) + 78px); font-size:9px; letter-spacing:.2em; color:#5d6267; text-transform:uppercase; max-width:calc(var(--vw)*60); line-height:1.8; }
 </style>
-<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
+<!-- o modelo e a sombra comecam a baixar ja, junto com o codigo (sem esperar o three.js rodar) -->
+<link rel="preload" href="modelo/r34.glb" as="fetch" crossorigin>
+<link rel="preload" href="modelo/sombra.png" as="image" crossorigin>
+<link rel="modulepreload" href="dist/main.js">
 </head>
 <body>
 <div id="app">
@@ -111,6 +114,6 @@
 <script src="som/perfil_rb26.js"></script>
 <script src="som/estereo.js"></script>
 <script src="som/carro.js"></script>
-<script type="module" src="js/main.js"></script>
+<script type="module" src="dist/main.js"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
 </body>
 </html>

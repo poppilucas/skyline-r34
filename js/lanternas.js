@@ -35,15 +35,15 @@
     let resp=1;
     if(fase==='carregando'){
       alvo=Math.max(alvo,0.12*(1-Math.exp(-t/1.6))); // enquanto o 3D nao avisa nada, sobe devagar sozinho
-      prog=Math.min(alvo,prog+dt*Math.min(0.42,0.05+(alvo-prog)*2.2));
+      prog=Math.min(alvo,prog+dt*Math.min(2.2,Math.max(0.4,(alvo-prog)*6))); // acompanha o carregamento de verdade, sem segurar
       pct.textContent=Math.floor(prog*100)+'%';
       miolo=0.12*prog; flash=0;
       if(prog>=0.9999){ fase='acendendo'; tf=0; pct.textContent='100%'; }
     }else if(fase==='acendendo'){ // acende como neon: pisca, cai e firma
-      const seq=[[0,0.85],[0.06,0.12],[0.12,1.0],[0.19,0.35],[0.26,1.0]]; let v=0; for(const [a,b] of seq) if(tf>=a) v=b;
-      miolo=v; flash=tf>=0.26?0.45*Math.exp(-(tf-0.26)*4.5):0;
-      if(tf>0.12) pct.classList.add('apaga');
-      if(tf>0.75){ fase='pronto'; tf=0; botao.classList.remove('some'); avisar(); }
+      const seq=[[0,0.85],[0.05,0.12],[0.1,1.0],[0.15,0.35],[0.2,1.0]]; let v=0; for(const [a,b] of seq) if(tf>=a) v=b;
+      miolo=v; flash=tf>=0.2?0.45*Math.exp(-(tf-0.2)*4.5):0;
+      if(tf>0.1) pct.classList.add('apaga');
+      if(tf>0.4){ fase='pronto'; tf=0; botao.classList.remove('some'); avisar(); }
     }else{
       miolo=1; flash=fase==='pronto'?0:flash*Math.exp(-dt*6);
       if(fase==='pronto') resp=1+0.035*Math.sin(tf*1.9); // respira de leve esperando o toque

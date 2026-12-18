@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
-import { criarCarroProvisorio, carregarR34, sombraDeContato } from './carro3d.js';
+import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG } from './carro3d.js';
 import { Som } from './som.js';
 /* global Carro, RB26_PARTIDA */
 
@@ -37,10 +37,15 @@ const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-1
 // carro
 // carro: o modelo de verdade (com a porcentagem no "carregando"); se falhar, o provisorio
 let carro3d;
+const sombraPronta=qs.has('provisorio')||qs.has('gerarSombra')?null:new THREE.TextureLoader().loadAsync('modelo/sombra.png').catch(()=>null); // baixa junto com o modelo
 if(qs.has('provisorio')) carro3d=criarCarroProvisorio();
 else try{ carro3d=await carregarR34('modelo/r34.glb',f=>Lant.progresso(0.15+0.7*f)); }
 catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3d=criarCarroProvisorio(); }
-sombraDeContato(renderer,carro3d);   // sombra de contato feita do formato do carro (troca a mancha oval de antes)
+{ // sombra de contato com o formato do carro: vem pronta em modelo/sombra.png (?gerarSombra refaz e baixa o arquivo)
+  let tex=sombraPronta&&carro3d.credito?await sombraPronta:null;
+  if(!tex){ tex=gerarSombra(renderer,carro3d);
+    if(qs.has('gerarSombra')){ const a=document.createElement('a'); a.href=window.__sombraPNG=sombraPNG(tex); a.download='sombra.png'; a.click(); } }
+  sombraDeContato(carro3d,tex); }
 // partes brilhantes do carro (pintura, vidros, rodas, cromados): refletem o proprio ambiente, fotografado mais abaixo
 const reflexoCarro=[];
 carro3d.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
@@ -72,7 +77,7 @@ const ventoRas=criarVentoRasteiro(uniFarol,toqueTela?1:2); cena.add(ventoRas.gru
 // fotografados uma vez (ainda na tela de carregando) de onde o carro esta, com a cena como fica depois da chegada.
 // Entram tambem as areas claras da nevoa de onde ja vem a luz da cena (as mesmas do reflexo antigo: atras e em cima,
 // do lado esquerdo e na frente alta) e a faixa clara rente ao horizonte. O ambiente na tela nao muda; so o carro o reflete.
-const REFLEXO={ganho:1.8,ceu:1,paineis:1.1,horizonte:0.6,lh:0.06};
+const REFLEXO={ganho:0.9,ceu:1,paineis:0.7,horizonte:0.3,lh:0.06};
 function reflexoDoAmbiente(cfg=REFLEXO){
   const rt=new THREE.WebGLCubeRenderTarget(256,{type:THREE.HalfFloatType});
   const cubo=new THREE.CubeCamera(0.1,900,rt); cubo.position.set(0,0.8,0);
@@ -350,10 +355,12 @@ function atualizar(dt){
 }
 // pronto: coloca a camera na pose da entrada, compila os shaders e desenha um quadro (sem engasgo na hora de ligar)
 atualizar(0);
-try{ await renderer.compileAsync(cena,camera); }catch(e){ console.warn(e); }
+// compila os shaders para a imagem da cena (alvoCena), que e onde a cena e desenhada: compilar para a tela gera outra
+// versao de cada shader (com tom e cor de saida), que nao seria usada, e a de verdade ainda teria de ser compilada no 1o quadro
+try{ renderer.setRenderTarget(alvoCena); const compilando=renderer.compileAsync(cena,camera); renderer.setRenderTarget(null); await compilando; }catch(e){ console.warn(e); }
 Lant.progresso(0.95); composer.render(0); Lant.progresso(1);
 Lant.pronto.then(()=>{ if(estado==='carregando') estado='espera'; });
 requestAnimationFrame(quadro);
 window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
-window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao}; window.__reflexoCarro=reflexoCarro; window.__reflexo=c=>{ reflexoDoAmbiente({...REFLEXO,...c}); };
+window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao}; window.__reflexoCarro=reflexoCarro; window.__renderer=renderer; window.__reflexo=c=>{ reflexoDoAmbiente({...REFLEXO,...c}); };
 window.__estado=()=>({estado,tp:tPegou<0?-1:+(relogio-tPegou).toFixed(2),v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});
