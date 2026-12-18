@@ -16,6 +16,9 @@ class Carro{
     this.estrondo=null;       // {pico: rpm, subida: s, carga, tau: s da descida, dur: s ate a lenta assumir}
     this.angPartida=0; this.pegada=null; this.cargaPegada=0; this.rpm0=0;
     this.espT=-1; this.espCortado=false; this.espMin=0.15; this.espDur=0.5; this.espCorteAntes=0.04;
+    // espirro so depois do assovio da turbina (site): nivel do assovio calculado igual ao do sintetizador (perfil asR0..asB1);
+    // espAssovioMin: nivel minimo (0..1) que o assovio precisa ter alcancado para a valvula espirrar (0 = desligado)
+    this.perfil=null; this.assovio=0; this.assovioPico=0; this.espAssovioMin=0;
   }
   torque(rpm){ // curva do RB26 (Nm) sem turbo; o turbo multiplica
     const p=[[0,150],[1000,250],[2000,320],[3000,370],[4500,420],[6000,400],[7000,370],[8000,320]];
@@ -31,7 +34,7 @@ class Carro{
   reduzir(){
     if(this.marcha>1){
       const r=this.v/this.raio*this.relacao(this.marcha-1)*60/(2*Math.PI);
-      if(r>this.limite){this.aviso='Giro alto demais para reduzir'; this.avisoT=2; return;}
+      if(r>this.limite){this.aviso='Giro alto para reduzir'; this.avisoT=2; return;}
       this.trocar(this.marcha-1);
     } else if(this.marcha===1) this.trocar(0);
   }
@@ -43,7 +46,8 @@ class Carro{
     this.marcha=m; this.troca=m>0?this.trocaDur:0; this.embreagem='aberta'; this.aviso='';
   }
   espirro(){ // valvula de alivio: so com turbo cheio, e no maximo um por vez. curto: pe no fundo (troca rapida; usado na versao 2)
-    if(this.boost>0.3 && this.rpm>=(this.espRpmMin||0) && this.bovEspera<=0){ // espRpmMin (v28): sem espirro em giro baixo
+    if(this.boost>0.3 && this.rpm>=(this.espRpmMin||0) && this.bovEspera<=0 // espRpmMin (v28): sem espirro em giro baixo
+       && (!this.espAssovioMin || this.assovioPico>=this.espAssovioMin)){ // sem assovio da turbina, sem espirro
       this.eventos.push({bov:Math.min(1.2,this.boost*1.2), curto:(this.pedal||0)>0.5?1:0}); this.bovEspera=0.6; this.espT=0; this.espCortado=false; }
   }
   passo(dt,ent){ // ent: {acel:0..1, freio:0..1}
@@ -123,6 +127,12 @@ class Carro{
     if(this.blipAtivo>0&&this.ligado) this.carga=Math.max(this.carga,this.blipSom||1); // o "vrum" da reducao soa com forca total
     // troca com o pe no fundo: o motor nao fica mudo; so uma queda curta no instante do "tsiu"
     if(this.ligado&&this.troca>0&&m>0&&acel>0.5) this.carga=(this.trocaDur-this.troca)<this.quedaTroca?0.05:this.cargaTroca;
+    // assovio da turbina (mesma conta do sintetizador): sobe com o giro e a pressao, so com carga
+    { const P=this.perfil||{}, sm=x=>x<=0?0:x>=1?1:x*x*(3-2*x), r0=P.asR0||4000, r1=P.asR1||7300, xr=Math.min(1,Math.max(0,(this.rpm-r0)/(r1-r0)));
+      const b0=P.asB0!=null?P.asB0:0.3, b1=P.asB1||0.9;
+      const g=sm(Math.min(1,(this.rpm-r0)/((P.asIn||0.2)*(r1-r0))))*Math.pow(10,-(P.asDb||12)*(1-xr)/20)*sm((this.boost-b0)/(b1-b0))*Math.min(1,this.carga*1.25);
+      this.assovio+=(g-this.assovio)*(1-Math.exp(-dt/(g>this.assovio?(P.asAtk||0.12):(P.asRel||0.04))));
+      this.assovioPico=Math.max(this.assovio,this.assovioPico*Math.exp(-dt/0.35)); }
   }
   som(){ return {rpm:this.rpm, load:this.carga, boost:this.boost, speed:this.v*3.6, starter:(this.partida>0&&!this.amostraPartida)?1:0, master:(this.amostraPartida&&this.partida>0)?0:((this.ligado||this.partida>0||this.rpm>150)?1:0), ov:this.freioMotor()?1:0}; }
   // freio-motor: pe fora com o carro engatado (ou reduzindo) -> o motor "berra" enquanto o giro cai.

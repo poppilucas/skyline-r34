@@ -85,18 +85,24 @@ addEventListener('resize',redimensionar); redimensionar();
 
 // ---------- fisica + som ----------
 const carro=new Carro(), ent={acel:0,freio:0}; window.carro=carro; window.ent=ent;
-Object.assign(carro,{lenta:1160, amostraPartida:{pegou:RB26_PARTIDA.pegou,rpmPega:700}, estrondo:{pico:2400,subida:0.22,carga:1.0,tau:0.35,dur:1.3}, espRpmMin:5000});
+Object.assign(carro,{lenta:1160, amostraPartida:{pegou:RB26_PARTIDA.pegou,rpmPega:700}, estrondo:{pico:2400,subida:0.22,carga:1.0,tau:0.35,dur:1.3}, espRpmMin:5000, espAssovioMin:0.5, perfil:RB26}); // espirro so com o assovio da turbina soando (~5800 rpm pra cima)
 const som=new Som();
-function cambioAutomatico(){ // o Hero troca sozinho: sobe perto do corte, reduz quando o giro cai
+function cambio(){ // cambio manual (setas). Ajudas: do ponto morto, acelerar engata a 1a; parado sem acelerar, volta para a 1a
   if(!carro.ligado||carro.troca>0) return;
   if(carro.marcha===0){ if(ent.acel>0.1) carro.subir(); return; }
-  if(carro.rpm>7350&&carro.marcha<6&&ent.acel>0.5) carro.subir();
-  else if(carro.marcha>1&&carro.rpm<(ent.freio>0?3000:2300)) carro.reduzir();
+  if(carro.marcha>1&&carro.v<0.5&&ent.acel<0.05) carro.trocar(1);
+  noCorte=carro.rpm>carro.limite-450&&ent.acel>0.5&&carro.marcha<6?noCorte+1:0;   // segurando no corte: lembra de subir a marcha
+  if(noCorte===50){ carro.aviso=toqueTela?'Suba a marcha ▲':'Suba a marcha →'; carro.avisoT=2; }
 }
+let noCorte=0;
+function trocarMarcha(d){ if(!carro.ligado||estado!=='ligado') return false;
+  const antes=carro.marcha; d>0?carro.subir():carro.reduzir(); const mudou=carro.marcha!==antes;
+  if(mudou&&navigator.vibrate) navigator.vibrate(8); return mudou; }
 
 // ---------- entrada ----------
-const teclas={KeyW:'acel',ArrowUp:'acel',Space:'acel',KeyS:'freio',ArrowDown:'freio'};
+const teclas={KeyW:'acel',ArrowUp:'acel',Space:'acel',KeyS:'freio',ArrowDown:'freio'}, teclasMarcha={ArrowRight:1,KeyE:1,ArrowLeft:-1,KeyQ:-1};
 addEventListener('keydown',e=>{
+  if(teclasMarcha[e.code]){ e.preventDefault(); if(!e.repeat) trocarMarcha(teclasMarcha[e.code]); return; }
   if(estado==='espera'&&(teclas[e.code]||e.code==='Enter')){ e.preventDefault(); ligar(); return; }
   if(teclas[e.code]){ e.preventDefault(); if(estado!=='carregando') ent[teclas[e.code]]=1; } });
 addEventListener('keyup',e=>{ if(teclas[e.code]) ent[teclas[e.code]]=0; });
@@ -105,6 +111,8 @@ function segurar(id,campo){ const b=$(id);
   const solta=()=>{ ent[campo]=0; b.classList.remove('ativo'); };
   b.addEventListener('pointerup',solta); b.addEventListener('pointercancel',solta); b.addEventListener('lostpointercapture',solta); }
 segurar('bAcel','acel'); segurar('bFreio','freio');
+for(const [id,d] of [['bSobe',1],['bReduz',-1]]){ const b=$(id); // setas do cambio: um toque, uma marcha
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); const ok=trocarMarcha(d); b.classList.remove('ativo','nega'); void b.offsetWidth; b.classList.add(ok?'ativo':'nega'); setTimeout(()=>b.classList.remove('ativo','nega'),160); }); }
 $('somBtn').addEventListener('click',()=>{ $('somBtn').classList.toggle('mudo',som.alternarMudo()); });
 document.addEventListener('visibilitychange',()=>som.pausar(document.hidden));
 
@@ -177,7 +185,7 @@ function quadro(agora){
 function atualizar(dt){
   relogio+=dt;
   // fisica
-  cambioAutomatico();
+  cambio();
   const sub=Math.max(1,Math.ceil(dt*240)); for(let i=0;i<sub;i++) carro.passo(dt/sub,ent);
   som.quadro(carro,relogio);
   const v=carro.v; travel+=v*dt;
@@ -283,7 +291,7 @@ function atualizar(dt){
   if(carro.ligado&&tp>5.6&&!hudMostrado){ hudMostrado=true; for(const id of ['hud','dica','toque']) $(id).classList.remove('some'); }
   if(hudMostrado){
     $('vel').innerHTML=Math.round(v*3.6)+'<small>km/h</small>';
-    $('marcha').textContent=carro.marcha===0?'N':carro.marcha; $('rpm').textContent=Math.round(carro.rpm/10)*10;
+    $('marcha').textContent=$('marchaToque').textContent=carro.marcha===0?'N':carro.marcha; $('aviso').textContent=carro.aviso||''; $('rpm').textContent=Math.round(carro.rpm/10)*10;
     $('barraRpm').firstElementChild.style.width=Math.min(100,carro.rpm/80)+'%';
     $('barraTurbo').firstElementChild.style.width=Math.round(carro.boost*100)+'%';
   }

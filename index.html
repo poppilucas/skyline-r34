@@ -52,10 +52,18 @@
   #dica{ position:absolute; right:24px; bottom:calc(env(safe-area-inset-bottom) + 28px); font-size:10px; letter-spacing:.3em; color:var(--t2); text-transform:uppercase; text-align:right; line-height:2; transition:opacity 1.5s ease; }
   #dica b{ color:var(--t); font-weight:500; }
   /* controles de toque */
-  #toque{ position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); display:none; justify-content:space-between; padding:0 18px; transition:opacity 1.5s ease; }
-  #toque button{ touch-action:none; -webkit-touch-callout:none; width:96px; height:96px; border-radius:50%; font-size:10px; letter-spacing:.25em; text-transform:uppercase; }
-  #toque button.ativo{ background:rgba(220,225,230,.22); }
-  body.touch #toque{ display:flex; } body.touch #dica{ display:none; } body.touch #hud{ left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 132px); text-align:center; }
+  #toque{ position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); display:none; justify-content:space-between; align-items:flex-end; padding:0 18px; transition:opacity 1.5s ease; }
+  #toque button{ touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; border-radius:8px; font-size:10px; letter-spacing:.25em; text-indent:.25em; text-transform:uppercase; transition:background .12s, border-color .12s; }
+  #toque button.ativo{ background:rgba(220,225,230,.24); border-color:rgba(220,225,230,.5); }
+  #toque button.nega{ border-color:rgba(255,80,60,.7); }
+  #toque .cambio{ display:flex; flex-direction:column; align-items:center; gap:6px; }
+  #toque .cambio button{ width:64px; height:52px; font-size:15px; letter-spacing:0; text-indent:0; }
+  #toque .cambio b{ font-size:18px; font-weight:300; line-height:22px; }
+  #toque .pedais{ display:flex; align-items:flex-end; gap:10px; }
+  #bFreio{ width:82px; height:96px; } #bAcel{ width:82px; height:132px; }
+  #aviso{ margin-top:8px; font-size:9px; letter-spacing:.25em; text-transform:uppercase; color:#d46a5a; min-height:12px; }
+  body.touch #toque{ display:flex; } body.touch #dica{ display:none; } body.touch #hud{ left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 160px); text-align:center; }
+  @media (orientation:landscape){ body.touch #hud{ bottom:calc(env(safe-area-inset-bottom) + 18px); } }
   body.touch .linhaInfo{ justify-content:center; } body.touch .barra{ margin-left:auto; margin-right:auto; }
   #credito{ position:absolute; left:24px; top:calc(env(safe-area-inset-top) + 78px); font-size:9px; letter-spacing:.2em; color:#5d6267; text-transform:uppercase; max-width:60vw; line-height:1.8; }
 </style>
@@ -80,9 +88,13 @@
     <div class="linhaInfo"><span>Marcha<b id="marcha" class="mono">N</b></span><span>Giro<b id="rpm" class="mono">0</b></span></div>
     <div class="barra" id="barraRpm"><i></i><span class="corte"></span></div>
     <div class="barra turbo" id="barraTurbo"><i></i></div>
+    <div id="aviso"></div>
   </div>
-  <div id="dica" class="some"><b>↑ / espaço</b> acelerar<br><b>↓</b> frear<br>arraste para girar a câmera<br>role para zoom</div>
-  <div id="toque" class="some"><button id="bFreio">Frear</button><button id="bAcel">Acelerar</button></div>
+  <div id="dica" class="some"><b>↑ / espaço</b> acelerar<br><b>↓</b> frear<br><b>→ / ←</b> sobe / reduz marcha<br>arraste para girar a câmera<br>role para zoom</div>
+  <div id="toque" class="some">
+    <div class="cambio"><button id="bSobe" aria-label="Subir marcha">▲</button><b id="marchaToque" class="mono">N</b><button id="bReduz" aria-label="Reduzir marcha">▼</button></div>
+    <div class="pedais"><button id="bFreio">Frear</button><button id="bAcel">Acelerar</button></div>
+  </div>
 </div>
 <!-- motor de som (o mesmo do app rb26-som-motor, versao v28) -->
 <script src="som/dsp.js"></script>
