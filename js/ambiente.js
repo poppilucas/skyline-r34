@@ -237,7 +237,9 @@ export const TratamentoShader={
   fragmentShader:`uniform sampler2D tDiffuse; uniform float uTempo,uSat,uVinheta,uGrao,uAspecto; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
     void main(){ vec3 c=texture2D(tDiffuse,vUv).rgb; float l=dot(c,vec3(0.299,0.587,0.114));
-      c=mix(vec3(l),c,uSat); c=c*c*(3.0-2.0*c)*0.35+c*0.65;  // um pouco mais de contraste
+      // tudo quase sem cor, menos o vermelho forte (lanternas e o brilho delas na nevoa)
+      float verm=smoothstep(0.4,0.8,(c.r-max(c.g,c.b))/(c.r+0.002))*smoothstep(0.01,0.06,c.r);
+      c=mix(vec3(l),c,mix(uSat,1.0,verm)); c=c*c*(3.0-2.0*c)*0.35+c*0.65;  // um pouco mais de contraste
       vec2 d=(vUv-0.5)*vec2(uAspecto,1.0); c*=1.0-uVinheta*0.55*dot(d,d);
       float g=h(vUv*vec2(1733.0,977.0)+fract(uTempo*7.3))-0.5; c+=g*uGrao*(0.35+0.65*(1.0-l));
       gl_FragColor=vec4(c,1.0); }`

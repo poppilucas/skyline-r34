@@ -24,6 +24,41 @@ function materiais(){
   };
 }
 
+// halo das lanternas: o mesmo anel vermelho da entrada (lanternas.js), num plano virado para tras com brilho somado.
+// Em unidades de raio da lanterna: anel em 0,86, lente acesa por dentro, brilho fraco em volta.
+function criarHalos(corpo,lista){
+  const mat=new THREE.ShaderMaterial({
+    uniforms:{uAnel:{value:0},uMiolo:{value:0}},
+    vertexShader:'varying vec2 vP; void main(){ vP=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+    fragmentShader:`uniform float uAnel,uMiolo; varying vec2 vP;
+      float faixa(float d,float c,float w){ float x=(d-c)/w; return exp(-x*x); }
+      void main(){
+        float d=length(vP);
+        vec3 anel=vec3(1.0,0.42,0.34)*faixa(d,0.86,0.024)*1.1+vec3(1.0,0.05,0.025)*faixa(d,0.86,0.06)*1.3
+                 +vec3(1.0,0.03,0.015)*(faixa(d,0.86,0.15)*0.35+faixa(d,0.86,0.34)*0.08);
+        vec3 lente=vec3(1.0,0.06,0.03)*smoothstep(0.97,0.86,d)*(0.25+0.35*(1.0-d));
+        vec3 halo=vec3(1.0,0.05,0.02)*exp(-max(d-0.6,0.0)*1.5)*0.07;
+        vec3 c=uAnel*anel+uMiolo*lente+(uAnel*0.5+uMiolo*0.5)*halo;
+        gl_FragColor=vec4(c*smoothstep(3.0,2.3,d),1.0);
+      }`,
+    transparent:true,blending:THREE.AdditiveBlending,depthWrite:false
+  });
+  const geo=new THREE.PlaneGeometry(6,6);
+  for(const l of lista){ const h=new THREE.Mesh(geo,mat); h.scale.setScalar(l.r); h.rotation.y=-Math.PI/2; h.position.copy(l.pos); h.renderOrder=2; corpo.add(h); }
+  return mat;
+}
+// as 4 lanternas da malha (separadas pelos 3 maiores vaos em z): centro logo atras da ponta da lente (curva) e raio
+function medirLanternas(g){
+  const p=g.attributes.position, pts=[]; for(let i=0;i<p.count;i++) pts.push(new THREE.Vector3().fromBufferAttribute(p,i));
+  pts.sort((a,b)=>a.z-b.z);
+  const vaos=[]; for(let i=1;i<pts.length;i++) vaos.push([pts[i].z-pts[i-1].z,i]);
+  const cortes=vaos.sort((a,b)=>b[0]-a[0]).slice(0,3).map(v=>v[1]).sort((a,b)=>a-b);
+  const out=[]; let ini=0;
+  for(const k of [...cortes,pts.length]){ const b=new THREE.Box3().setFromPoints(pts.slice(ini,k)); ini=k;
+    out.push({pos:new THREE.Vector3(b.min.x-0.004,(b.min.y+b.max.y)/2,(b.min.z+b.max.z)/2),r:((b.max.y-b.min.y)+(b.max.z-b.min.z))/4}); }
+  return out;
+}
+
 function caixa(m,sx,sy,sz,x,y,z,pai){ const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m); o.position.set(x,y,z); pai.add(o); return o; }
 
 function lataria(M){
@@ -97,13 +132,14 @@ export function criarCarroProvisorio(){
   // rodas
   const rodas=[];
   for(const x of [-ENTRE,ENTRE]) for(const lado of [-1,1]){ const r=roda(M,lado); r.g.position.set(x,RAIO,lado*BITOLA); raiz.add(r.g); rodas.push({...r,x,lado}); }
+  M.halo=criarHalos(corpo,[-0.64,-0.40,0.40,0.64].map(z=>({pos:new THREE.Vector3(-2.362,0.78,z),r:0.075})));
   raiz.rotation.y=Math.PI/2; // frente (+X local) para -Z na cena
   return {raiz,corpo,rodas,farois,M,raio:RAIO,
     escapes:[new THREE.Vector3(-2.44,0.30,0.52)],
     contatoTraseiro:[new THREE.Vector3(-ENTRE,0.05,-BITOLA),new THREE.Vector3(-ENTRE,0.05,BITOLA)],
     contatoDianteiro:[new THREE.Vector3(ENTRE,0.05,-BITOLA),new THREE.Vector3(ENTRE,0.05,BITOLA)],
     traseira:new THREE.Vector3(-2.4,0.75,0),
-    luzes(f,l,milha){ M.farol.emissiveIntensity=f; M.lanterna.emissiveIntensity=l; }
+    luzes(f,l,anel,miolo){ M.farol.emissiveIntensity=f; M.lanterna.emissiveIntensity=l; M.halo.uniforms.uAnel.value=anel; M.halo.uniforms.uMiolo.value=miolo; }
   };
 }
 
@@ -166,7 +202,8 @@ export async function carregarR34(url,progresso){
   // escape (ponta cromada atras e embaixo) e lanternas
   const ge=paraFloat(P.Material004), be=caixaDe(ge,p=>p.x<-1.9&&p.y<0.5);
   const escape=be.isEmpty()?new THREE.Vector3(-2.44,0.3,0.5):new THREE.Vector3(be.min.x-0.05,(be.min.y+be.max.y)/2,(be.min.z+be.max.z)/2);
-  const bl=caixaDe(paraFloat(P.Material009));
+  const gl=paraFloat(P.Material009), bl=caixaDe(gl), lanternas=medirLanternas(gl);
+  M.halo=criarHalos(corpo,lanternas);
   raiz.rotation.y=Math.PI/2;
   const tras=rodas.filter(r=>r.x<0), frente=rodas.filter(r=>r.x>0);
   return {raiz,corpo,rodas,farois,M,raio,
@@ -174,7 +211,8 @@ export async function carregarR34(url,progresso){
     contatoTraseiro:tras.map(r=>new THREE.Vector3(r.centro.x,0.05,r.centro.z)),
     contatoDianteiro:frente.map(r=>new THREE.Vector3(r.centro.x,0.05,r.centro.z)),
     traseira:new THREE.Vector3(bl.min.x-0.02,(bl.min.y+bl.max.y)/2,0),
-    luzes(f,l){ M.farol.emissiveIntensity=f; M.lenteF.emissiveIntensity=f*0.025; M.lanternaTex.emissiveIntensity=l*1.1; },
+    lanternas,
+    luzes(f,l,anel,miolo){ M.farol.emissiveIntensity=f; M.lenteF.emissiveIntensity=f*0.025; M.lanternaTex.emissiveIntensity=l*1.1; M.halo.uniforms.uAnel.value=anel; M.halo.uniforms.uMiolo.value=miolo; },
     credito:'Modelo 3D: “Nissan Skyline R34 GT-R”, por Lexyc16 (CC BY 4.0)'
   };
 }

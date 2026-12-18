@@ -1,8 +1,11 @@
 # Skyline GT-R R34 · Névoa
 
-Site interativo de fã do Nissan Skyline GT-R R34. O primeiro passo é o **Hero**: o carro parado numa planície de neve com névoa. Ao tocar em "Ligar", toca a partida do RB26, os faróis acendem cortando a névoa e a câmera se aproxima. Quando você acelera, o mundo passa (chão, névoa, flocos de neve) e dá a sensação de velocidade.
+Site interativo de fã do Nissan Skyline GT-R R34.
 
-**Site:** https://poppilucas.github.io/skyline-r34/
+- **Entrada:** tela preta só com as 4 lanternas redondas. Enquanto a página carrega, os anéis das lanternas vão se fechando. Em 100% elas acendem e aparece **Ligar o motor**. Na partida a luz cai com o motor de arranque e volta forte quando o motor pega. Aí a tela preta se abre na cena 3D, com a câmera atrás do carro olhando as mesmas lanternas, e ela dá a volta até a frente enquanto os faróis cortam a névoa.
+- **Hero:** o carro parado numa planície de neve com névoa. Quando você acelera, o mundo passa (chão, névoa, flocos de neve) e dá a sensação de velocidade.
+
+**Site:** https://poppilucas.github.io/skyline-r34/ · versão anterior da entrada: [/v1/](https://poppilucas.github.io/skyline-r34/v1/)
 
 ## Como usar
 
@@ -12,9 +15,10 @@ Site interativo de fã do Nissan Skyline GT-R R34. O primeiro passo é o **Hero*
 
 ## O que tem aqui
 
-- `js/main.js`: cena, chegada (tela escura, partida, faróis, câmera), física, câmbio, câmera, painel.
+- `js/lanternas.js`: a entrada (as lanternas desenhadas num canvas 2D, a porcentagem e o botão). Roda antes do 3D chegar.
+- `js/main.js`: cena, abertura (partida, passagem da tela preta para o 3D, volta da câmera), física, câmbio, câmera, painel.
 - `js/ambiente.js`: chão infinito com dunas e ondinhas de vento, névoa em camadas, feixes de luz volumétricos dos faróis, neve caindo (com rastros em velocidade), neve levantada pelas rodas, marcas de pneu e tratamento de imagem (quase preto e branco, granulado, vinheta).
-- `js/carro3d.js`: carrega o modelo 3D (`modelo/r34.glb`), troca pintura, vidros e luzes e separa as rodas para girar. Tem também um carro provisório feito com formas simples (`?provisorio` na URL), usado se o modelo não carregar.
+- `js/carro3d.js`: carrega o modelo 3D (`modelo/r34.glb`), troca pintura, vidros e luzes, põe o anel de luz (halo) nas lanternas e separa as rodas para girar. Tem também um carro provisório feito com formas simples (`?provisorio` na URL), usado se o modelo não carregar.
 - `ferramentas/prepara_r34.mjs`: prepara o modelo para a web com [glTF-Transform](https://gltf-transform.dev) (metros, orientação, compressão).
 - `js/som.js` + `som/`: o motor de som do RB26 (o mesmo do projeto [rb26-som-motor](https://github.com/poppilucas/rb26-som-motor), versão v28), mais o vento.
 - `vendor/three/`: [three.js](https://threejs.org) r187 (licença MIT, ver `vendor/three/LICENSE`).

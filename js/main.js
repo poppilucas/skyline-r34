@@ -1,5 +1,6 @@
-// Hero "Nevoa": o R34 parado numa planicie de neve com nevoa. Toque para ligar: a partida toca, os farois acendem
-// cortando a nevoa e a camera chega perto. Acelerando, o mundo passa (chao, nevoa, neve) e da a sensacao de velocidade.
+// Hero "Nevoa": o R34 parado numa planicie de neve com nevoa. A entrada (lanternas.js) mostra so as lanternas numa tela
+// preta enquanto carrega; ao ligar o motor a tela passa para esta cena com a camera atras do carro, olhando as mesmas
+// lanternas, e ela recua e da a volta ate a frente enquanto os farois cortam a nevoa. Acelerando, o mundo passa.
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -14,6 +15,7 @@ import { Som } from './som.js';
 const $=id=>document.getElementById(id);
 const toqueTela=matchMedia('(pointer: coarse)').matches; if(toqueTela) document.body.classList.add('touch');
 const qs=new URLSearchParams(location.search);
+const Lant=window.Lanternas; Lant.progresso(0.15); // three.js chegou
 
 // ---------- render ----------
 const canvas=$('cena');
@@ -35,9 +37,9 @@ const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-1
 // carro: o modelo de verdade (com a porcentagem no "carregando"); se falhar, o provisorio
 let carro3d;
 if(qs.has('provisorio')) carro3d=criarCarroProvisorio();
-else try{ carro3d=await carregarR34('modelo/r34.glb',f=>{ $('carregando').textContent='carregando '+Math.round(f*100)+'%'; }); }
+else try{ carro3d=await carregarR34('modelo/r34.glb',f=>Lant.progresso(0.15+0.7*f)); }
 catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3d=criarCarroProvisorio(); }
-cena.add(carro3d.raiz);
+cena.add(carro3d.raiz); Lant.progresso(0.86);
 if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
   ?'<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'
   :'carro provisório'; 
@@ -92,7 +94,9 @@ function cambioAutomatico(){ // o Hero troca sozinho: sobe perto do corte, reduz
 
 // ---------- entrada ----------
 const teclas={KeyW:'acel',ArrowUp:'acel',Space:'acel',KeyS:'freio',ArrowDown:'freio'};
-addEventListener('keydown',e=>{ if(teclas[e.code]){ e.preventDefault(); if(estado==='espera'){ ligar(); return; } ent[teclas[e.code]]=1; } });
+addEventListener('keydown',e=>{
+  if(estado==='espera'&&(teclas[e.code]||e.code==='Enter')){ e.preventDefault(); ligar(); return; }
+  if(teclas[e.code]){ e.preventDefault(); if(estado!=='carregando') ent[teclas[e.code]]=1; } });
 addEventListener('keyup',e=>{ if(teclas[e.code]) ent[teclas[e.code]]=0; });
 function segurar(id,campo){ const b=$(id);
   b.addEventListener('pointerdown',e=>{ e.preventDefault(); b.setPointerCapture(e.pointerId); ent[campo]=1; b.classList.add('ativo'); });
@@ -112,16 +116,17 @@ const soltaOrb=()=>{ orb.arrastando=false; orb.ultimo=performance.now(); };
 canvas.addEventListener('pointerup',soltaOrb); canvas.addEventListener('pointercancel',soltaOrb);
 
 // ---------- chegada ----------
-let estado='espera', tLigou=-1, tPegou=-1, farol=0, hudMostrado=false;
+let estado='carregando', tLigou=-1, tPegou=-1, farol=0, hudMostrado=false, topoMostrado=false, entradaSumindo=false;
 async function ligar(){
   if(estado!=='espera') return; estado='partida';
-  $('intro').classList.add('some');
+  Lant.partida();
   try{ await som.iniciar(); }catch(e){ console.error(e); }
   carro.ligar(); tLigou=relogio;
 }
-$('ligar').addEventListener('click',ligar);
+$('ligar').addEventListener('click',e=>{ e.stopPropagation(); ligar(); });
+$('entrada').addEventListener('click',()=>{ if(estado==='espera') ligar(); }); // tocar em qualquer lugar tambem liga (click: no celular o som so libera com toque completo)
 
-function nivelFarol(t){ // pisca ao pegar e depois acende de vez
+function nivelFarol(t){ // pisca ao acender e depois firma
   if(t<0) return 0;
   const seq=[[0,0.55],[0.09,0.05],[0.16,0.9],[0.24,0.25],[0.31,1]];
   let v=0; for(const [a,b] of seq) if(t>=a) v=b; return t<0.31?v:Math.min(1,0.8+0.2*(t-0.31)/0.5);
@@ -133,15 +138,17 @@ const emissao={tras:0,frente:0,esc:0};
 const tmpV=new THREE.Vector3(), tmpD=new THREE.Vector3(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1);
 const camAlvo=new THREE.Vector3();
 const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+const easeIO=x=>x<=0?0:x>=1?1:x<0.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
 
-let somaDt=0, nDt=0;
+let somaDt=0, nDt=0, nQuadro=0;
 function quadro(agora){
   const dt=Math.min(0.05,(agora-antes)/1000); antes=agora;
   somaDt+=dt; nDt++; if(somaDt>2.5){ // resolucao adaptativa: se o aparelho nao segura ~45 qps, desenha com menos pixels
     if(somaDt/nDt>1/42&&PR>0.7&&!document.hidden){ PR=Math.max(0.7,PR-0.2); renderer.setPixelRatio(PR); composer.setPixelRatio(PR); redimensionar(); }
     somaDt=0; nDt=0; }
   if(!window.__parado) atualizar(dt);
-  composer.render(dt);
+  const coberto=estado==='carregando'||estado==='espera'; // a entrada cobre a cena: desenha so de vez em quando
+  if(!coberto||nQuadro++%30===0) composer.render(dt);
   requestAnimationFrame(quadro);
 }
 function atualizar(dt){
@@ -156,14 +163,20 @@ function atualizar(dt){
   const tp=tPegou<0?-1:relogio-tPegou;
   if(carro.ligado&&estado==='partida') estado='ligado';
 
-  // luzes
-  farol=nivelFarol(tp);
+  // luzes. Lanternas: o mesmo brilho da entrada; caem com o motor de arranque (bateria) e sobem quando o motor pega
   const cranking=carro.partida>0;
-  const posicao=cranking?0.25+0.15*Math.sin(relogio*40):(carro.ligado?0.7:0);
+  const tensao=estado==='partida'?0.4+0.28*Math.min(1,carro.rpm/230):(carro.ligado?1+0.45*Math.exp(-tp*4):1);
+  if(estado!=='carregando'&&estado!=='espera') Lant.tensao(tensao);
+  const nivelLant=Lant.ativa()?Lant.nivel():tensao;
+  farol=nivelFarol(tp-0.75); // os farois acendem logo depois da tela preta sumir
   const freio=ent.freio>0&&carro.ligado?1:0;
-  carro3d.luzes(farol*7.5+(cranking?0.25:0), posicao+freio*5.5);
+  carro3d.luzes(farol*7.5+(cranking?0.25:0), 0.5*nivelLant+freio*3, 0.85*Math.min(nivelLant,1.12)*(1+freio*0.6), 0.05*nivelLant+freio*0.35);
   uniFarol.uLuz.value=farol;
-  luzCauda.intensity=freio*7; // so no freio: acesa sempre, fazia um reflexo forte no verniz da traseira
+  // luz vermelha na neve atras do carro: forte na abertura (a camera comeca atras), depois so no freio
+  const abertura=tp<0?1:1-ease((tp-1.6)/2.5);
+  luzCauda.intensity=freio*7+abertura*(camera.aspect<1?0.6:1.2)*nivelLant*(estado==='carregando'?0:1); // no celular em pe a camera ve muito chao
+  luzCauda.distance=7-2.5*abertura*(1-freio); // na abertura a mancha vermelha fica mais curta, perto do carro
+  if(tp>0.3&&!entradaSumindo){ entradaSumindo=true; Lant.sumir(1.1); }
 
   // carro: rodas, mergulho/agachada, surto para frente, tremor do motor
   angRoda-=v*dt/carro3d.raio; for(const r of carro3d.rodas) r.gira.rotation.z=angRoda;
@@ -184,7 +197,7 @@ function atualizar(dt){
     feixes[i].uni.uLuz.value=farol; feixes[i].uni.uTravel.value=travel; feixes[i].uni.uTempo.value=relogio;
     (i?uniFarol.uL1:uniFarol.uL0).value.copy(tmpV); (i?uniFarol.uD1:uniFarol.uD0).value.copy(tmpD);
   });
-  tmpV.copy(carro3d.traseira); tmpV.x-=1.0; tmpV.y=0.55; carro3d.raiz.localToWorld(tmpV); luzCauda.position.copy(tmpV); tmpV.copy(carro3d.traseira); carro3d.raiz.localToWorld(tmpV);
+  tmpV.copy(carro3d.traseira); tmpV.x-=1.0-0.55*abertura*(1-freio); tmpV.y=0.55; carro3d.raiz.localToWorld(tmpV); luzCauda.position.copy(tmpV); tmpV.copy(carro3d.traseira); carro3d.raiz.localToWorld(tmpV);
   poeira.mat.uniforms.uCauda.value.copy(tmpV); poeira.mat.uniforms.uFreio.value=(carro.ligado?0.12:0)+freio;
   nevoa.mat.uniforms.uCauda.value.copy(tmpV); nevoa.mat.uniforms.uFreio.value=freio*0.6;
 
@@ -208,30 +221,33 @@ function atualizar(dt){
   neve.uni.uTempo.value=relogio; neve.uni.uTravel.value=travel; neve.uni.uVel.value=Math.min(1,v/70); neve.uni.uRastro.value=Math.min(6,v*0.05);
   trat.uniforms.uTempo.value=relogio;
 
-  // chegada: tudo escuro ate o motor pegar; os farois acendem primeiro e o ambiente vai aparecendo
-  const revela=tp<0?0:ease((tp-0.45)/3.6), amb=0.07+0.93*revela;
+  // chegada: tudo escuro ate o motor pegar; os farois acendem e o ambiente vai aparecendo enquanto a camera da a volta
+  const revela=tp<0?0:ease((tp-1.5)/4.2), amb=0.03+0.97*revela;
   cena.fog.color.copy(COR_NEVOA).multiplyScalar(amb); cena.fog.density=THREE.MathUtils.lerp(0.06,0.026,revela);
   hemi.intensity=0.7*amb; contraLuz.intensity=0.45*amb; lateral.intensity=0.25*amb; cena.environmentIntensity=0.9*(0.12+0.88*revela);
   nevoa.mat.uniforms.uAmb.value=0.34*amb; poeira.mat.uniforms.uAmb.value=0.46*amb;
-  // camera: chega perto depois que pega; arrastar gira; velocidade abre o angulo e treme
-  const chegada=tp<0?0:ease(tp/3.6);
-  const retrato=camera.aspect<1;
-  const R=THREE.MathUtils.lerp(retrato?24:23,retrato?12:9.8,chegada);
-  const altura=THREE.MathUtils.lerp(2.6,retrato?1.05:1.15,chegada);
+  // camera: comeca atras, olhando as lanternas (a mesma pose da entrada); recua subindo e da a volta pelo lado esquerdo
+  // ate o enquadramento do Hero na frente. Arrastar gira; velocidade abre o angulo e treme
+  const retrato=camera.aspect<1, P0=Lant.pose(camera.aspect);
+  const k1=tp<0?0:easeIO((tp-0.8)/2.6), k2=tp<0?0:easeIO((tp-1.9)/4.6);
+  const lerp=THREE.MathUtils.lerp;
+  const R=lerp(lerp(P0.pos[2],retrato?13.5:10.5,k1),retrato?12:9.8,k2);
+  const altura=lerp(lerp(P0.pos[1],1.8,k1),retrato?1.05:1.15,k2);
   if(!orb.arrastando&&performance.now()-orb.ultimo>2500){ orb.azAlvo*=1-Math.min(1,dt*0.8); orb.altAlvo*=1-Math.min(1,dt*0.8); }
   orb.az+=(orb.azAlvo-orb.az)*Math.min(1,dt*6); orb.alt+=(orb.altAlvo-orb.alt)*Math.min(1,dt*6);
   const vel=Math.min(1,v/75);
-  const az=-2.28+orb.az+(tp<0?0.25:0.25*(1-chegada))+Math.sin(relogio*0.11)*0.035;
-  camAlvo.set(0,retrato?1.6:0.85,retrato?-0.75:0.15);
+  const az=lerp(0,-2.28,k2)+orb.az+Math.sin(relogio*0.11)*0.035*k2;
+  camAlvo.set(0,lerp(lerp(P0.alvo[1],0.75,k1),retrato?1.6:0.85,k2),lerp(lerp(P0.alvo[2],0.6,k1),retrato?-0.75:0.15,k2));
   camera.position.set(Math.sin(az)*R,altura+orb.alt*R*0.8,Math.cos(az)*R);
-  const sh=vel*vel*0.045+(carro.ligado?0.002:0);
+  const sh=vel*vel*0.045+(carro.ligado?0.002*k1:0);
   camera.position.x+=Math.sin(relogio*31.7)*sh; camera.position.y+=Math.sin(relogio*27.3+1.1)*sh*0.7;
   camera.lookAt(camAlvo);
   atualizarFov(vel*0.22);
   ceu.position.copy(camera.position);
 
-  // painel
-  if(carro.ligado&&tp>1.6&&!hudMostrado){ hudMostrado=true; for(const id of ['hud','dica','toque']) $(id).classList.remove('some'); }
+  // painel e topo aparecem no fim da volta
+  if(carro.ligado&&tp>4.8&&!topoMostrado){ topoMostrado=true; document.querySelector('header').classList.remove('some'); $('credito').classList.remove('some'); }
+  if(carro.ligado&&tp>5.6&&!hudMostrado){ hudMostrado=true; for(const id of ['hud','dica','toque']) $(id).classList.remove('some'); }
   if(hudMostrado){
     $('vel').innerHTML=Math.round(v*3.6)+'<small>km/h</small>';
     $('marcha').textContent=carro.marcha===0?'N':carro.marcha; $('rpm').textContent=Math.round(carro.rpm/10)*10;
@@ -239,9 +255,12 @@ function atualizar(dt){
     $('barraTurbo').firstElementChild.style.width=Math.round(carro.boost*100)+'%';
   }
 }
-// pronto: mostra o botao
-$('carregando').textContent=''; $('ligar').classList.remove('espera');
+// pronto: coloca a camera na pose da entrada, compila os shaders e desenha um quadro (sem engasgo na hora de ligar)
+atualizar(0);
+try{ await renderer.compileAsync(cena,camera); }catch(e){ console.warn(e); }
+Lant.progresso(0.95); composer.render(0); Lant.progresso(1);
+Lant.pronto.then(()=>{ if(estado==='carregando') estado='espera'; });
 requestAnimationFrame(quadro);
 window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
-window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots};
-window.__estado=()=>({estado,v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});
+window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots};
+window.__estado=()=>({estado,tp:tPegou<0?-1:+(relogio-tPegou).toFixed(2),v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});

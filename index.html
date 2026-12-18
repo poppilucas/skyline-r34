@@ -22,16 +22,21 @@
   #somBtn{ font-size:10px; letter-spacing:.3em; padding:9px 12px; text-transform:uppercase; }
   #somBtn i{ display:inline-block; width:6px; height:6px; border-radius:50%; background:#c9cdd1; margin-left:8px; vertical-align:1px; }
   #somBtn.mudo i{ background:transparent; border:1px solid #8b9095; }
-  /* chegada */
-  #intro{ position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; transition:opacity 1.2s ease; }
-  #intro .titulo{ font-size:clamp(54px,13vw,128px); font-weight:200; letter-spacing:.42em; margin-right:-.42em; color:#e6e8ea; opacity:.92; }
-  #intro .sub{ font-size:11px; letter-spacing:.5em; margin-right:-.5em; color:var(--t2); text-transform:uppercase; }
-  #ligar{ margin-top:34px; padding:15px 26px; font-size:11px; letter-spacing:.42em; text-transform:uppercase; position:relative; }
-  #ligar::after{ content:""; position:absolute; left:0; bottom:-1px; height:1px; width:100%; background:#d9dcdf; transform-origin:left; animation:pulso 2.4s ease-in-out infinite; }
+  /* entrada: lanternas na tela preta */
+  #entrada{ position:fixed; inset:0; background:#000; z-index:5; transition:opacity 1s ease; touch-action:none; }
+  #entrada.saindo{ opacity:0; pointer-events:none; }
+  #lanternas{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #pct{ position:absolute; left:0; right:0; text-align:center; font-size:10px; letter-spacing:.55em; text-indent:.55em; color:#7a6461; transition:opacity .6s ease; }
+  #pct.apaga{ opacity:0; }
+  #ligar{ position:absolute; left:50%; transform:translate(-50%,0); padding:15px 28px; font:inherit; font-size:11px; letter-spacing:.42em; text-indent:.42em; text-transform:uppercase;
+    color:#f1dfdb; background:rgba(40,6,4,.35); border:1px solid rgba(255,70,50,.38); cursor:pointer; white-space:nowrap;
+    box-shadow:0 0 28px rgba(255,30,15,.16), inset 0 0 14px rgba(255,30,15,.08); transition:opacity .8s ease, transform .8s cubic-bezier(.2,.7,.2,1), background .25s, border-color .25s; }
+  #ligar:hover, #ligar:focus-visible{ background:rgba(70,10,6,.45); border-color:rgba(255,90,70,.7); outline:none; }
+  #ligar.some{ opacity:0; transform:translate(-50%,8px); pointer-events:none; }
+  #ligar::after{ content:""; position:absolute; left:0; bottom:-1px; height:1px; width:100%; background:#ff6a52; transform-origin:left; animation:pulso 2.4s ease-in-out infinite; }
   @keyframes pulso{ 0%{transform:scaleX(0);opacity:1} 70%{transform:scaleX(1);opacity:.9} 100%{transform:scaleX(1);opacity:0} }
-  #ligar.espera{ opacity:.2; pointer-events:none !important; }
+  header, #credito{ transition:opacity 1.6s ease; }
   #credito a{ color:inherit; text-decoration:none; pointer-events:auto; }
-  #intro .carregando{ font-size:10px; letter-spacing:.35em; color:var(--t2); height:12px; text-transform:uppercase; }
   .some{ opacity:0; pointer-events:none !important; }
   .some *{ pointer-events:none !important; }
   /* painel */
@@ -57,19 +62,19 @@
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
 <body>
+<div id="entrada">
+  <canvas id="lanternas"></canvas>
+  <div id="pct" class="mono">0%</div>
+  <button id="ligar" class="some">Ligar o motor</button>
+</div>
+<script src="js/lanternas.js"></script>
 <canvas id="cena"></canvas>
 <div id="ui">
-  <header>
+  <header class="some">
     <div class="marca"><b>Skyline GT-R</b> <span>· R34 Nismo</span></div>
     <button id="somBtn" title="Som">Som<i></i></button>
   </header>
-  <div id="credito"></div>
-  <div id="intro">
-    <div class="titulo">R34</div>
-    <div class="sub">GT-R · Nismo · RB26DETT</div>
-    <button id="ligar" class="espera">Toque para ligar</button>
-    <div class="carregando mono" id="carregando">carregando…</div>
-  </div>
+  <div id="credito" class="some"></div>
   <div id="hud" class="some">
     <div id="vel" class="mono">0<small>km/h</small></div>
     <div class="linhaInfo"><span>Marcha<b id="marcha" class="mono">N</b></span><span>Giro<b id="rpm" class="mono">0</b></span></div>
