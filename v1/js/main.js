@@ -1,0 +1,247 @@
+// Hero "Nevoa": o R34 parado numa planicie de neve com nevoa. Toque para ligar: a partida toca, os farois acendem
+// cortando a nevoa e a camera chega perto. Acelerando, o mundo passa (chao, nevoa, neve) e da a sensacao de velocidade.
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarSombra, criarFeixe, criarNeve, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
+import { criarCarroProvisorio, carregarR34 } from './carro3d.js';
+import { Som } from './som.js';
+/* global Carro, RB26_PARTIDA */
+
+const $=id=>document.getElementById(id);
+const toqueTela=matchMedia('(pointer: coarse)').matches; if(toqueTela) document.body.classList.add('touch');
+const qs=new URLSearchParams(location.search);
+
+// ---------- render ----------
+const canvas=$('cena');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:false,powerPreference:'high-performance'});
+let PR=Math.min(devicePixelRatio||1,toqueTela?1.5:1.75);
+renderer.setPixelRatio(PR); renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.05;
+const cena=new THREE.Scene(); cena.fog=new THREE.FogExp2(COR_NEVOA.clone(),0.03); cena.background=cena.fog.color; // a cor da nevoa escurece antes da chegada
+cena.environment=ambienteReflexos(renderer); cena.environmentIntensity=0.9;
+const camera=new THREE.PerspectiveCamera(30,1,0.1,900);
+
+const ceu=criarCeu(cena.fog.color); ceu.renderOrder=-2; cena.add(ceu);
+const chao=criarChao(); cena.add(chao.mesh);
+cena.add(criarSombra());
+const hemi=new THREE.HemisphereLight(0x9aa1a8,0x101112,0.7); cena.add(hemi);
+const contraLuz=new THREE.DirectionalLight(0xc8ced4,0.8); contraLuz.position.set(4,9,14); cena.add(contraLuz);   // luz da nevoa atras do carro (contorno)
+const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-10,4,-2); cena.add(lateral);
+
+// carro
+// carro: o modelo de verdade (com a porcentagem no "carregando"); se falhar, o provisorio
+let carro3d;
+if(qs.has('provisorio')) carro3d=criarCarroProvisorio();
+else try{ carro3d=await carregarR34('modelo/r34.glb',f=>{ $('carregando').textContent='carregando '+Math.round(f*100)+'%'; }); }
+catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3d=criarCarroProvisorio(); }
+cena.add(carro3d.raiz);
+if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
+  ?'<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'
+  :'carro provisório'; 
+
+// luzes dos farois (spot) + feixes visiveis na nevoa
+const uniFarol={uL0:{value:new THREE.Vector3()},uL1:{value:new THREE.Vector3()},uD0:{value:new THREE.Vector3(0,0,-1)},uD1:{value:new THREE.Vector3(0,0,-1)},uLuz:{value:0}};
+const spots=[], feixes=[];
+for(let i=0;i<2;i++){
+  const s=new THREE.SpotLight(0xe8efff,0,75,0.42,0.75,1.35); cena.add(s); cena.add(s.target); spots.push(s);
+  const f=criarFeixe(); cena.add(f.mesh); feixes.push(f);
+}
+const luzCauda=new THREE.PointLight(0xff2010,0,7,1.6); cena.add(luzCauda);
+
+// nevoa, neve, poeira
+const texFumaca=texturasFumaca();
+const nevoa=new Nevoa(texFumaca,uniFarol); cena.add(nevoa.mesh);
+const poeira=new Poeira(texFumaca,uniFarol); cena.add(poeira.mesh);
+const neve=criarNeve(toqueTela?1600:2600,uniFarol); cena.add(neve.pts,neve.linhas);
+nevoa.mat.uniforms.uAmb.value=0.34; poeira.mat.uniforms.uAmb.value=0.46;
+
+// pos-processamento
+const composer=new EffectComposer(renderer); composer.setPixelRatio(PR);
+composer.addPass(new RenderPass(cena,camera));
+composer.addPass(new ShaderPass({uniforms:{tDiffuse:{value:null}}, // limita brilhos extremos (reflexo especular no verniz) que estouram o bloom e escurecem a tela
+  vertexShader:'varying vec2 vUv; void main(){ vUv=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+  fragmentShader:'uniform sampler2D tDiffuse; varying vec2 vUv; void main(){ vec4 c=texture2D(tDiffuse,vUv); if(any(isnan(c.rgb))||any(isinf(c.rgb))) c.rgb=vec3(0.0); gl_FragColor=vec4(min(c.rgb,vec3(10.0)),c.a); }'}));
+const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.8,0.55,0.86); composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const trat=new ShaderPass(TratamentoShader); composer.addPass(trat);
+
+function redimensionar(){
+  const w=innerWidth, h=innerHeight; renderer.setSize(w,h,false); composer.setSize(w,h); camera.aspect=w/h;
+  trat.uniforms.uAspecto.value=w/h; neve.uni.uPx.value=h*PR/900; atualizarFov(0);
+}
+let fovBase=30;
+function atualizarFov(extra){
+  const a=camera.aspect, hfov=a<1?31:40; fovBase=THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(hfov/2))/a));
+  camera.fov=fovBase*(1+extra); camera.updateProjectionMatrix();
+}
+addEventListener('resize',redimensionar); redimensionar();
+
+// ---------- fisica + som ----------
+const carro=new Carro(), ent={acel:0,freio:0}; window.carro=carro; window.ent=ent;
+Object.assign(carro,{lenta:1160, amostraPartida:{pegou:RB26_PARTIDA.pegou,rpmPega:700}, estrondo:{pico:2400,subida:0.22,carga:1.0,tau:0.35,dur:1.3}, espRpmMin:5000});
+const som=new Som();
+function cambioAutomatico(){ // o Hero troca sozinho: sobe perto do corte, reduz quando o giro cai
+  if(!carro.ligado||carro.troca>0) return;
+  if(carro.marcha===0){ if(ent.acel>0.1) carro.subir(); return; }
+  if(carro.rpm>7350&&carro.marcha<6&&ent.acel>0.5) carro.subir();
+  else if(carro.marcha>1&&carro.rpm<(ent.freio>0?3000:2300)) carro.reduzir();
+}
+
+// ---------- entrada ----------
+const teclas={KeyW:'acel',ArrowUp:'acel',Space:'acel',KeyS:'freio',ArrowDown:'freio'};
+addEventListener('keydown',e=>{ if(teclas[e.code]){ e.preventDefault(); if(estado==='espera'){ ligar(); return; } ent[teclas[e.code]]=1; } });
+addEventListener('keyup',e=>{ if(teclas[e.code]) ent[teclas[e.code]]=0; });
+function segurar(id,campo){ const b=$(id);
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); b.setPointerCapture(e.pointerId); ent[campo]=1; b.classList.add('ativo'); });
+  const solta=()=>{ ent[campo]=0; b.classList.remove('ativo'); };
+  b.addEventListener('pointerup',solta); b.addEventListener('pointercancel',solta); b.addEventListener('lostpointercapture',solta); }
+segurar('bAcel','acel'); segurar('bFreio','freio');
+$('somBtn').addEventListener('click',()=>{ $('somBtn').classList.toggle('mudo',som.alternarMudo()); });
+document.addEventListener('visibilitychange',()=>som.pausar(document.hidden));
+
+// arrastar para girar a camera em volta do carro (volta sozinha para o enquadramento do Hero)
+const orb={az:0,alt:0,azAlvo:0,altAlvo:0,arrastando:false,ultimo:0,px:0,py:0};
+canvas.addEventListener('pointerdown',e=>{ if(estado==='espera'){ ligar(); return; } orb.arrastando=true; orb.px=e.clientX; orb.py=e.clientY; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove',e=>{ if(!orb.arrastando) return; const k=4/innerWidth;
+  orb.azAlvo=THREE.MathUtils.clamp(orb.azAlvo-(e.clientX-orb.px)*k,-2.6,2.6); orb.altAlvo=THREE.MathUtils.clamp(orb.altAlvo+(e.clientY-orb.py)*k*0.6,-0.12,0.5);
+  orb.px=e.clientX; orb.py=e.clientY; orb.ultimo=performance.now(); });
+const soltaOrb=()=>{ orb.arrastando=false; orb.ultimo=performance.now(); };
+canvas.addEventListener('pointerup',soltaOrb); canvas.addEventListener('pointercancel',soltaOrb);
+
+// ---------- chegada ----------
+let estado='espera', tLigou=-1, tPegou=-1, farol=0, hudMostrado=false;
+async function ligar(){
+  if(estado!=='espera') return; estado='partida';
+  $('intro').classList.add('some');
+  try{ await som.iniciar(); }catch(e){ console.error(e); }
+  carro.ligar(); tLigou=relogio;
+}
+$('ligar').addEventListener('click',ligar);
+
+function nivelFarol(t){ // pisca ao pegar e depois acende de vez
+  if(t<0) return 0;
+  const seq=[[0,0.55],[0.09,0.05],[0.16,0.9],[0.24,0.25],[0.31,1]];
+  let v=0; for(const [a,b] of seq) if(t>=a) v=b; return t<0.31?v:Math.min(1,0.8+0.2*(t-0.31)/0.5);
+}
+
+// ---------- laco ----------
+let relogio=0, antes=performance.now(), travel=0, vAnt=0, acelS=0, surto=0, tremor=0, angRoda=0;
+const emissao={tras:0,frente:0,esc:0};
+const tmpV=new THREE.Vector3(), tmpD=new THREE.Vector3(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1);
+const camAlvo=new THREE.Vector3();
+const ease=x=>x<0?0:x>1?1:x*x*(3-2*x);
+
+let somaDt=0, nDt=0;
+function quadro(agora){
+  const dt=Math.min(0.05,(agora-antes)/1000); antes=agora;
+  somaDt+=dt; nDt++; if(somaDt>2.5){ // resolucao adaptativa: se o aparelho nao segura ~45 qps, desenha com menos pixels
+    if(somaDt/nDt>1/42&&PR>0.7&&!document.hidden){ PR=Math.max(0.7,PR-0.2); renderer.setPixelRatio(PR); composer.setPixelRatio(PR); redimensionar(); }
+    somaDt=0; nDt=0; }
+  if(!window.__parado) atualizar(dt);
+  composer.render(dt);
+  requestAnimationFrame(quadro);
+}
+function atualizar(dt){
+  relogio+=dt;
+  // fisica
+  cambioAutomatico();
+  const sub=Math.max(1,Math.ceil(dt*240)); for(let i=0;i<sub;i++) carro.passo(dt/sub,ent);
+  som.quadro(carro,relogio);
+  const v=carro.v; travel+=v*dt;
+  const a=(v-vAnt)/Math.max(dt,1e-3); vAnt=v; acelS+=(a-acelS)*Math.min(1,dt*6);
+  if(carro.ligado&&tPegou<0) tPegou=relogio;
+  const tp=tPegou<0?-1:relogio-tPegou;
+  if(carro.ligado&&estado==='partida') estado='ligado';
+
+  // luzes
+  farol=nivelFarol(tp);
+  const cranking=carro.partida>0;
+  const posicao=cranking?0.25+0.15*Math.sin(relogio*40):(carro.ligado?0.7:0);
+  const freio=ent.freio>0&&carro.ligado?1:0;
+  carro3d.luzes(farol*7.5+(cranking?0.25:0), posicao+freio*5.5);
+  uniFarol.uLuz.value=farol;
+  luzCauda.intensity=freio*7; // so no freio: acesa sempre, fazia um reflexo forte no verniz da traseira
+
+  // carro: rodas, mergulho/agachada, surto para frente, tremor do motor
+  angRoda-=v*dt/carro3d.raio; for(const r of carro3d.rodas) r.gira.rotation.z=angRoda;
+  const pitch=THREE.MathUtils.clamp(acelS*0.0042,-0.03,0.026);
+  carro3d.corpo.rotation.z+=(pitch-carro3d.corpo.rotation.z)*Math.min(1,dt*5);
+  surto+=(THREE.MathUtils.clamp(acelS*0.05,-0.35,0.45)-surto)*Math.min(1,dt*2.5); carro3d.raiz.position.z=-surto;
+  tremor=carro.ligado?(0.0016+0.004*carro.carga*(carro.marcha===0?1:0.4))*Math.min(1,carro.rpm/1000):0;
+  carro3d.corpo.position.y=tremor*Math.sin(relogio*carro.rpm/60*Math.PI*2*0.5);
+  carro3d.corpo.rotation.x=tremor*0.9*Math.sin(relogio*13.0+1.3);
+
+  // farois na cena
+  carro3d.raiz.updateMatrixWorld(true);
+  carro3d.corpo.getWorldQuaternion(q);
+  carro3d.farois.forEach((f,i)=>{
+    tmpV.copy(f.pos); carro3d.corpo.localToWorld(tmpV); tmpD.copy(f.dir).applyQuaternion(q);
+    spots[i].position.copy(tmpV).addScaledVector(tmpD,0.25); spots[i].target.position.copy(tmpV).addScaledVector(tmpD,20); spots[i].intensity=farol*60;
+    feixes[i].mesh.position.copy(tmpV); feixes[i].mesh.quaternion.setFromUnitVectors(Z,tmpD);
+    feixes[i].uni.uLuz.value=farol; feixes[i].uni.uTravel.value=travel; feixes[i].uni.uTempo.value=relogio;
+    (i?uniFarol.uL1:uniFarol.uL0).value.copy(tmpV); (i?uniFarol.uD1:uniFarol.uD0).value.copy(tmpD);
+  });
+  tmpV.copy(carro3d.traseira); tmpV.x-=1.0; tmpV.y=0.55; carro3d.raiz.localToWorld(tmpV); luzCauda.position.copy(tmpV); tmpV.copy(carro3d.traseira); carro3d.raiz.localToWorld(tmpV);
+  poeira.mat.uniforms.uCauda.value.copy(tmpV); poeira.mat.uniforms.uFreio.value=(carro.ligado?0.12:0)+freio;
+  nevoa.mat.uniforms.uCauda.value.copy(tmpV); nevoa.mat.uniforms.uFreio.value=freio*0.6;
+
+  // poeira de neve das rodas (mais forte na arrancada) e vapor do escape parado
+  const giroRoda=carro.ligado&&carro.marcha===1&&ent.acel>0.5?THREE.MathUtils.clamp(1-v/14,0,1):0;
+  emissao.tras+=dt*((v>0.6?6+v*0.9:0)+giroRoda*38);
+  emissao.frente+=dt*(v>2?v*0.35:0);
+  emissao.esc+=dt*(carro.ligado&&v<4?4+carro.carga*10:0);
+  const emitirRoda=(lista,frac,forte)=>{ const p=lista[Math.floor(Math.random()*lista.length)]; tmpV.copy(p); carro3d.raiz.localToWorld(tmpV);
+    const lado=Math.sign(tmpV.x)||1;
+    poeira.emitir(tmpV,{x:lado*(0.3+Math.random()*1.2+forte*1.5),y:0.3+Math.random()*1.2+forte*0.5,z:v*(0.35+0.45*Math.random())+forte*(2+Math.random()*3)},
+      0.3,(2.0+Math.random()*2.2)*frac+forte*1.2,(0.14+Math.random()*0.12)*(0.6+0.4*frac)*(1-0.45*forte),1.3+Math.random()*1.7+forte*0.8); };
+  while(emissao.tras>=1){ emissao.tras--; emitirRoda(carro3d.contatoTraseiro,1,giroRoda); }
+  while(emissao.frente>=1){ emissao.frente--; emitirRoda(carro3d.contatoDianteiro,0.55,0); }
+  while(emissao.esc>=1){ emissao.esc--; tmpV.copy(carro3d.escapes[0]); carro3d.raiz.localToWorld(tmpV);
+    poeira.emitir(tmpV,{x:(Math.random()-0.5)*0.2,y:0.25+Math.random()*0.3,z:0.6+v+Math.random()*0.4},0.1,0.7+Math.random()*0.6,0.07+carro.carga*0.05,1.4+Math.random()); }
+  poeira.quadro(dt,v); nevoa.quadro(dt,v);
+
+  // mundo andando
+  chao.atualizar(travel,v);
+  neve.uni.uTempo.value=relogio; neve.uni.uTravel.value=travel; neve.uni.uVel.value=Math.min(1,v/70); neve.uni.uRastro.value=Math.min(6,v*0.05);
+  trat.uniforms.uTempo.value=relogio;
+
+  // chegada: tudo escuro ate o motor pegar; os farois acendem primeiro e o ambiente vai aparecendo
+  const revela=tp<0?0:ease((tp-0.45)/3.6), amb=0.07+0.93*revela;
+  cena.fog.color.copy(COR_NEVOA).multiplyScalar(amb); cena.fog.density=THREE.MathUtils.lerp(0.06,0.026,revela);
+  hemi.intensity=0.7*amb; contraLuz.intensity=0.45*amb; lateral.intensity=0.25*amb; cena.environmentIntensity=0.9*(0.12+0.88*revela);
+  nevoa.mat.uniforms.uAmb.value=0.34*amb; poeira.mat.uniforms.uAmb.value=0.46*amb;
+  // camera: chega perto depois que pega; arrastar gira; velocidade abre o angulo e treme
+  const chegada=tp<0?0:ease(tp/3.6);
+  const retrato=camera.aspect<1;
+  const R=THREE.MathUtils.lerp(retrato?24:23,retrato?12:9.8,chegada);
+  const altura=THREE.MathUtils.lerp(2.6,retrato?1.05:1.15,chegada);
+  if(!orb.arrastando&&performance.now()-orb.ultimo>2500){ orb.azAlvo*=1-Math.min(1,dt*0.8); orb.altAlvo*=1-Math.min(1,dt*0.8); }
+  orb.az+=(orb.azAlvo-orb.az)*Math.min(1,dt*6); orb.alt+=(orb.altAlvo-orb.alt)*Math.min(1,dt*6);
+  const vel=Math.min(1,v/75);
+  const az=-2.28+orb.az+(tp<0?0.25:0.25*(1-chegada))+Math.sin(relogio*0.11)*0.035;
+  camAlvo.set(0,retrato?1.6:0.85,retrato?-0.75:0.15);
+  camera.position.set(Math.sin(az)*R,altura+orb.alt*R*0.8,Math.cos(az)*R);
+  const sh=vel*vel*0.045+(carro.ligado?0.002:0);
+  camera.position.x+=Math.sin(relogio*31.7)*sh; camera.position.y+=Math.sin(relogio*27.3+1.1)*sh*0.7;
+  camera.lookAt(camAlvo);
+  atualizarFov(vel*0.22);
+  ceu.position.copy(camera.position);
+
+  // painel
+  if(carro.ligado&&tp>1.6&&!hudMostrado){ hudMostrado=true; for(const id of ['hud','dica','toque']) $(id).classList.remove('some'); }
+  if(hudMostrado){
+    $('vel').innerHTML=Math.round(v*3.6)+'<small>km/h</small>';
+    $('marcha').textContent=carro.marcha===0?'N':carro.marcha; $('rpm').textContent=Math.round(carro.rpm/10)*10;
+    $('barraRpm').firstElementChild.style.width=Math.min(100,carro.rpm/80)+'%';
+    $('barraTurbo').firstElementChild.style.width=Math.round(carro.boost*100)+'%';
+  }
+}
+// pronto: mostra o botao
+$('carregando').textContent=''; $('ligar').classList.remove('espera');
+requestAnimationFrame(quadro);
+window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
+window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots};
+window.__estado=()=>({estado,v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});
