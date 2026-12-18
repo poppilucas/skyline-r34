@@ -15,7 +15,7 @@ function codigoWorklet(){
 }
 
 export class Som{
-  constructor(){ this.ctx=null; this.no=null; this.mudo=false; this.mestre=null; this.vento=null; this.ventoF=null; }
+  constructor(){ this.ctx=null; this.no=null; this.mudo=false; this.mestre=null; this.vento=null; this.ventoF=null; this.ventoLp=null; }
   async iniciar(){
     if(this.ctx){ if(this.ctx.state!=='running') await this.ctx.resume(); return; }
     try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){} // iPhone: toca mesmo no modo silencioso
@@ -30,25 +30,26 @@ export class Som{
     this.criarVento();
     await ctx.resume();
   }
-  criarVento(){ // vento frio: ruido rosa em estereo, passa-banda que respira devagar
+  criarVento(){ // vento: ruido rosa em estereo, grave e baixinho (antes chiava por cima da marcha lenta); sobe um pouco com a velocidade
     const ctx=this.ctx, n=ctx.sampleRate*6, buf=ctx.createBuffer(2,n,ctx.sampleRate);
     for(let c=0;c<2;c++){ const d=buf.getChannelData(c); let b0=0,b1=0,b2=0;
       for(let i=0;i<n;i++){ const w=Math.random()*2-1; b0=.997*b0+w*.029; b1=.985*b1+w*.032; b2=.95*b2+w*.048; d[i]=(b0+b1+b2)*.6; }
       const f=2048; for(let i=0;i<f;i++){ const a=i/f; d[i]=d[i]*a+d[n-f+i]*(1-a); } } // emenda sem estalo
     const src=new AudioBufferSourceNode(ctx,{buffer:buf,loop:true});
-    this.ventoF=new BiquadFilterNode(ctx,{type:'bandpass',frequency:420,Q:0.6});
-    const lp=new BiquadFilterNode(ctx,{type:'lowpass',frequency:2200});
+    this.ventoF=new BiquadFilterNode(ctx,{type:'bandpass',frequency:260,Q:0.7});
+    const lp=this.ventoLp=new BiquadFilterNode(ctx,{type:'lowpass',frequency:750});
     this.vento=new GainNode(ctx,{gain:0});
     src.connect(this.ventoF).connect(lp).connect(this.vento).connect(this.mestre); src.start();
-    const t=ctx.currentTime; this.vento.gain.setValueAtTime(0,t); this.vento.gain.linearRampToValueAtTime(0.22,t+2.5);
+    const t=ctx.currentTime; this.vento.gain.setValueAtTime(0,t); this.vento.gain.linearRampToValueAtTime(0.05,t+2.5);
   }
   quadro(carro,tempo){ // chamado a cada quadro
     if(!this.no){ carro.eventos.length=0; return; }
     this.no.port.postMessage({set:carro.som()});
     while(carro.eventos.length) this.no.port.postMessage(carro.eventos.shift());
     if(this.ventoF){ const v=carro.v*3.6, t=this.ctx.currentTime; // o vento sobe com a velocidade e "respira"
-      this.ventoF.frequency.setTargetAtTime(380+90*Math.sin(tempo*0.37)+60*Math.sin(tempo*0.91)+v*4,t,0.3);
-      this.vento.gain.setTargetAtTime(0.22+0.10*Math.sin(tempo*0.23)+Math.min(0.5,v/400),t,0.4); }
+      this.ventoF.frequency.setTargetAtTime(260+35*Math.sin(tempo*0.37)+25*Math.sin(tempo*0.91)+v*1.2,t,0.3);
+      this.ventoLp.frequency.setTargetAtTime(750+v*1.6,t,0.3);
+      this.vento.gain.setTargetAtTime(0.05+0.015*Math.sin(tempo*0.23)+Math.min(0.2,v/1000),t,0.4); }
   }
   alternarMudo(){ this.mudo=!this.mudo; if(this.mestre) this.mestre.gain.setTargetAtTime(this.mudo?0:1,this.ctx.currentTime,0.05); return this.mudo; }
   pausar(p){ if(this.ctx) p?this.ctx.suspend():this.ctx.resume(); }
