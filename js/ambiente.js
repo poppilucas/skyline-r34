@@ -13,6 +13,28 @@ float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float ruido2(vec2 x){ vec2 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
   return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
 `;
+// relevo: dunas dos lados e um corredor quase plano onde o carro anda (p = x,z do mundo; precisa de uTravel)
+const GLSL_ALTURA=`
+float altura(vec2 p){ vec2 q=vec2(p.x,p.y-uTravel); float lado=smoothstep(3.5,16.0,abs(p.x));
+  float d=ruido2(q*0.035)*2.2+ruido2(q*0.09+7.3)*0.8+ruido2(q*0.2+1.7)*0.18;
+  float longe=smoothstep(10.0,90.0,length(p));
+  return lado*(d*(0.55+1.6*longe)-0.5) + (1.0-lado)*ruido2(q*0.25)*0.03; }
+`;
+// neve soprada: fios compridos na direcao em que a neve corre (vento de lado + chao passando) e rajadas que passam
+// em manchas. q = x,z que andam com o chao; precisa de uVento, uDir, uRajada, uTempo
+const GLSL_SOPRO=`
+float fbm3(vec2 p){ float s=0.0,a=0.5; for(int i=0;i<3;i++){ s+=a*ruido2(p); p=p*2.13+vec2(5.3,1.9); a*=0.5; } return s/0.875; }
+float soprado(vec2 qm,vec3 P){
+  vec2 w=qm-uVento, perp=vec2(-uDir.y,uDir.x);
+  float al=dot(w,uDir), tr=dot(w,perp);
+  tr+=(ruido2(w*0.21)-0.5)*1.6;                                      // os fios serpenteiam
+  float fios=smoothstep(0.62,0.9,fbm3(vec2(al*0.22,tr*9.0)+vec2(0.0,uTempo*0.15)));
+  float veu=smoothstep(0.35,0.85,fbm3(w*vec2(0.35,0.35)+vec2(uTempo*0.05,0.0)));   // veu macio
+  float raj=smoothstep(0.35,0.8,ruido2(w*0.06+3.7));                 // rajadas: manchas grandes que passam
+  vec2 b=abs(P.xz)-vec2(0.95,2.35); float abrigo=mix(0.25,1.0,smoothstep(0.0,1.3,length(max(b,0.0)))); // o carro segura o vento
+  return (fios*0.36+veu*0.07)*mix(0.25,1.0,raj)*uRajada*abrigo;
+}
+`;
 // luz dos farois num ponto do espaco (para iluminar neve, nevoa e poeira)
 const GLSL_FAROL=`
 uniform vec3 uL0, uL1, uD0, uD1; uniform float uLuz;
@@ -26,6 +48,34 @@ function ruidoValor(n,seed){ const g=new Float32Array(n*n); let s=seed||1; for(l
 function amostra(g,n,x,y){ const xi=Math.floor(x), yi=Math.floor(y), fx=x-xi, fy=y-yi, sx=fx*fx*(3-2*fx), sy=fy*fy*(3-2*fy);
   const a=g[((yi%n+n)%n)*n+((xi%n+n)%n)], b=g[((yi%n+n)%n)*n+(((xi+1)%n+n)%n)], c=g[(((yi+1)%n+n)%n)*n+((xi%n+n)%n)], d=g[(((yi+1)%n+n)%n)*n+(((xi+1)%n+n)%n)];
   return (a+(b-a)*sx)+((c+(d-c)*sx)-(a+(b-a)*sx))*sy; }
+
+function amostraP(g,n,x,y,px,py){ // como amostra(), mas repete a cada px por py celulas (textura sem emenda)
+  const xi=Math.floor(x), yi=Math.floor(y), fx=x-xi, fy=y-yi, sx=fx*fx*(3-2*fx), sy=fy*fy*(3-2*fy);
+  const X0=((xi%px)+px)%px, X1=(X0+1)%px, Y0=((yi%py)+py)%py, Y1=(Y0+1)%py;
+  const a=g[Y0*n+X0], b=g[Y0*n+X1], c=g[Y1*n+X0], d=g[Y1*n+X1];
+  return (a+(b-a)*sx)+((c+(d-c)*sx)-(a+(b-a)*sx))*sy; }
+
+function texturaGraos(){ // neve de perto, num ladrilho de 1,6 m: torroes arredondados, graos finos e riscos do vento
+  // rgb = normal, a = altura (para escurecer um pouco as cavidades, como oclusao)
+  const N=512, alt=new Float32Array(N*N), g=ruidoValor(256,23), g2=ruidoValor(256,41), g3=ruidoValor(256,57);
+  let sd=99; const rnd=()=>(sd=(sd*16807)%2147483647)/2147483647;
+  for(let k=0;k<520;k++){ // torroes: calombos macios de 2 a 9 cm de raio, alguns afundados (repete nas bordas)
+    const cx=rnd()*N, cy=rnd()*N, r=(6+rnd()*22)*(rnd()<0.15?1.8:1), a=(rnd()<0.2?-0.6:1)*(0.4+rnd()*0.6), R=Math.ceil(r*2.6);
+    for(let y=-R;y<=R;y++) for(let x=-R;x<=R;x++){ const q=(x*x+y*y)/(r*r); if(q>6.8) continue;
+      const X=((Math.floor(cx)+x)%N+N)%N, Y=((Math.floor(cy)+y)%N+N)%N; alt[Y*N+X]+=a*Math.exp(-q); } }
+  let mn=1e9, mx=-1e9;
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){ const t=x/N, w=y/N;
+    const medio=amostraP(g,256,t*6,w*6,6,6)*1.2+amostraP(g,256,t*20,w*20,20,20)*0.35;
+    const risco=amostraP(g2,256,t*4,w*90,4,90);                                 // riscos do vento: compridos em x
+    const grao=amostraP(g3,256,t*200,w*200,200,200)*0.6+amostraP(g3,256,t*96+7,w*96,96,96)*0.4; // graos de 3 a 8 mm
+    const h=alt[y*N+x]*0.5+medio*0.55+(risco-0.5)*0.06+grao*0.38; alt[y*N+x]=h; if(h<mn) mn=h; if(h>mx) mx=h; }
+  const d=new Uint8Array(N*N*4);
+  for(let y=0;y<N;y++) for(let x=0;x<N;x++){
+    const hx=alt[y*N+((x+1)%N)]-alt[y*N+((x-1+N)%N)], hy=alt[((y+1)%N)*N+x]-alt[((y-1+N)%N)*N+x];
+    let nx=-hx*2.6, ny=-hy*2.6, nz=1; const l=Math.hypot(nx,ny,nz); nx/=l; ny/=l; nz/=l; const i=(y*N+x)*4;
+    d[i]=(nx*0.5+0.5)*255; d[i+1]=(ny*0.5+0.5)*255; d[i+2]=(nz*0.5+0.5)*255; d[i+3]=(alt[y*N+x]-mn)/(mx-mn)*255; }
+  const t=new THREE.DataTexture(d,N,N); t.wrapS=t.wrapT=THREE.RepeatWrapping; t.generateMipmaps=true; t.minFilter=THREE.LinearMipmapLinearFilter; t.magFilter=THREE.LinearFilter; t.anisotropy=8; t.needsUpdate=true; return t;
+}
 
 function texturaOndulacoes(){ // mapa de normais das ondinhas de vento na neve (repete sem emenda)
   const N=512, alt=new Float32Array(N*N), g=ruidoValor(64,7), g2=ruidoValor(64,19);
@@ -79,32 +129,55 @@ export function criarCeu(cor){
     fragmentShader:'uniform vec3 uNevoa; varying vec3 vP; void main(){ float y=max(vP.y,0.0); vec3 c=mix(uNevoa,uNevoa*0.32,pow(y,0.55)); gl_FragColor=vec4(c,1.0); }'}));
 }
 
-export function criarChao(){
-  const TAM=420, SEG=220, REP=36;
+export function criarChao(uniFarol){
+  const TAM=420, SEG=220, REP=36, GRAO=1.6; // GRAO: metros por ladrilho da textura de perto
   const g=new THREE.PlaneGeometry(TAM,TAM,SEG,SEG); g.rotateX(-Math.PI/2);
   const tex=texturaOndulacoes(); tex.repeat.set(REP,REP);
   const m=new THREE.MeshStandardMaterial({color:0xa4a8ad,roughness:0.95,metalness:0,normalMap:tex,normalScale:new THREE.Vector2(0.32,0.32)});
-  const uni={uTravel:{value:0},uBorrao:{value:0}};
-  m.onBeforeCompile=sh=>{ sh.uniforms.uTravel=uni.uTravel; sh.uniforms.uBorrao=uni.uBorrao;
-    sh.vertexShader='uniform float uTravel;\nvarying vec2 vMundo;\n'+GLSL_RUIDO+`
-float altura(vec2 p){ vec2 q=vec2(p.x,p.y-uTravel); float lado=smoothstep(3.5,16.0,abs(p.x)); // corredor plano onde o carro anda
-  float d=ruido2(q*0.035)*2.2+ruido2(q*0.09+7.3)*0.8+ruido2(q*0.2+1.7)*0.18;
-  float longe=smoothstep(10.0,90.0,length(p));
-  return lado*(d*(0.55+1.6*longe)-0.5) + (1.0-lado)*ruido2(q*0.25)*0.03; }
-`+sh.vertexShader.replace('#include <beginnormal_vertex>',`vec2 wp=position.xz; float h0=altura(wp), hx=altura(wp+vec2(0.4,0.0)), hz=altura(wp+vec2(0.0,0.4));
-  vec3 objectNormal=normalize(vec3(h0-hx,0.4,h0-hz));`).replace('#include <begin_vertex>','vec3 transformed=vec3(position.x,h0,position.z); vMundo=vec2(position.x,position.z);');
-    sh.fragmentShader='uniform float uTravel,uBorrao;\nvarying vec2 vMundo;\n'+GLSL_RUIDO+sh.fragmentShader
+  const uni={uTravel:{value:0},uBorrao:{value:0},uGraos:{value:texturaGraos()},uDetalhe:{value:1},uCristais:{value:1},
+    uVento:{value:new THREE.Vector2()},uDir:{value:new THREE.Vector2(1,0)},uRajada:{value:0.5},uTempo:{value:0}};
+  m.onBeforeCompile=sh=>{ Object.assign(sh.uniforms,uni,uniFarol||{uL0:{value:new THREE.Vector3()},uL1:{value:new THREE.Vector3()},uD0:{value:new THREE.Vector3(0,0,-1)},uD1:{value:new THREE.Vector3(0,0,-1)},uLuz:{value:0}});
+    sh.vertexShader='uniform float uTravel;\nvarying vec2 vMundo;\nvarying vec3 vP3;\n'+GLSL_RUIDO+GLSL_ALTURA+sh.vertexShader.replace('#include <beginnormal_vertex>',`vec2 wp=position.xz; float h0=altura(wp), hx=altura(wp+vec2(0.4,0.0)), hz=altura(wp+vec2(0.0,0.4));
+  vec3 objectNormal=normalize(vec3(h0-hx,0.4,h0-hz));`).replace('#include <begin_vertex>','vec3 transformed=vec3(position.x,h0,position.z); vMundo=vec2(position.x,position.z); vP3=transformed;');
+    sh.fragmentShader='uniform float uTravel,uBorrao,uDetalhe,uCristais,uRajada,uTempo;\nuniform vec2 uVento,uDir;\nuniform sampler2D uGraos;\nvarying vec2 vMundo;\nvarying vec3 vP3;\n'+GLSL_RUIDO+GLSL_FAROL+GLSL_SOPRO+sh.fragmentShader
       .replace('#include <map_fragment>',`#include <map_fragment>
         vec2 qm=vec2(vMundo.x,vMundo.y-uTravel);
+        // neve de perto: torroes, graos e riscos do vento; as cavidades escurecem (some de longe e em velocidade)
+        float dCam=distance(vP3,cameraPosition);
+        vec2 uvG=vec2(qm.x,-qm.y);
+        vec4 gr=texture2D(uGraos,uvG/${GRAO.toFixed(2)});                 // escala fina: graos de perto
+        vec4 gr2=texture2D(uGraos,uvG/${(GRAO*2.9).toFixed(2)}+0.37);      // escala grossa: torroes que aparecem de longe
+        float kG=uDetalhe*(1.0-smoothstep(6.0,30.0,dCam)), kG2=uDetalhe*smoothstep(1.5,7.0,dCam)*(1.0-smoothstep(14.0,70.0,dCam));
+        diffuseColor.rgb*=mix(1.0,0.74+0.36*gr.a,kG)*mix(1.0,0.66+0.48*gr2.a,kG2);
+        // neve depositada em tufos: manchas claras e escuras de meio metro, como couve-flor
+        float tufo=smoothstep(0.38,0.72,fbm3(qm*vec2(1.1,1.4)+gr2.a*0.6));
+        diffuseColor.rgb*=mix(1.0,0.8+0.34*tufo,max(kG2,0.35));
+        // neve solta correndo com o vento por cima da superficie (como riscos brancos que deslizam)
+        float sopro=soprado(qm,vP3);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.97,0.98,1.0),sopro);
         diffuseColor.rgb*=0.84+0.22*ruido2(qm*0.04)+0.1*ruido2(qm*0.17+3.1);          // manchas grandes: dao referencia de velocidade
         float rodas=-1.3325, tr=smoothstep(0.17,0.09,abs(abs(vMundo.x)-0.765))*step(rodas,vMundo.y)*step(vMundo.y,rodas+uTravel);
         diffuseColor.rgb*=1.0-0.3*tr*(0.8+0.2*ruido2(qm*3.0));                            // marcas de pneu na neve`)
       .replace('#include <normal_fragment_maps>',`vec3 mapN=vec3(0.0);                                 // ondinhas com borrao de movimento
         for(int k=-2;k<=2;k++) mapN+=texture2D(normalMap,vNormalMapUv+vec2(0.0,float(k)*uBorrao)).xyz;
-        mapN=mapN*0.4-1.0; mapN.xy*=normalScale; normal=normalize(tbn*mapN);`);
+        mapN=mapN*0.4-1.0; mapN.xy*=normalScale;
+        vec3 nG=gr.xyz*2.0-1.0, nG2=gr2.xyz*2.0-1.0; mapN=normalize(vec3(mapN.xy+nG.xy*0.65*kG+nG2.xy*0.9*kG2,mapN.z));
+        normal=normalize(tbn*mapN);`)
+      .replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+        { // cristais de gelo: cada celula de ~2 cm tem uma faceta virada para um lado e pisca quando reflete o farol para a camera
+          vec2 gc=vec2(qm.x,-qm.y)*36.0, gi=mod(floor(gc),1024.0), gf=fract(gc);
+          float h1=hash2(gi), h2=hash2(gi+19.7), h3=hash2(gi+47.3);
+          float ponto=smoothstep(0.24,0.06,length(gf-(vec2(h1,h2)*0.6+0.2)))*step(0.3,h3);
+          float ct=sqrt(hash2(gi+3.1)), fi=6.2832*hash2(gi+8.9);                       // faceta em qualquer direcao (cristais em pe tambem)
+          vec3 nf=vec3(sqrt(1.0-ct*ct)*cos(fi),ct,sqrt(1.0-ct*ct)*sin(fi)), V=normalize(cameraPosition-vP3);
+          float s=pow(max(dot(nf,normalize(normalize(uL0-vP3)+V)),0.0),420.0)*feixe(vP3,uL0,uD0)
+                 +pow(max(dot(nf,normalize(normalize(uL1-vP3)+V)),0.0),420.0)*feixe(vP3,uL1,uD1);
+          float fw=fwidth(gc.x)+fwidth(gc.y);
+          totalEmissiveRadiance+=vec3(0.93,0.96,1.0)*s*uLuz*ponto*smoothstep(1.6,0.5,fw)*uCristais*2.2;
+        }`);
   };
   const mesh=new THREE.Mesh(g,m); mesh.renderOrder=-1;
-  return {mesh,atualizar(travel,v){ uni.uTravel.value=travel; tex.offset.y=(travel*REP/TAM)%1;
+  return {mesh,uni,atualizar(travel,v){ uni.uTravel.value=travel; tex.offset.y=(travel*REP/TAM)%1; uni.uDetalhe.value=1-0.8*Math.min(1,(v||0)/30);
     uni.uBorrao.value=(v||0)/60/4*REP/TAM; m.normalScale.setScalar(0.32*(1-0.55*Math.min(1,(v||0)/55))); }};
 }
 
@@ -140,15 +213,15 @@ export function criarFeixe(){
 }
 
 // ---------- neve caindo (pontos) + rastros dos flocos em velocidade (linhas) ----------
-const GLSL_FLOCO=`uniform float uTempo,uTravel,uPx,uVel,uRastro;
+const GLSL_FLOCO=`uniform float uTempo,uTravel,uPx,uVel,uRastro,uVentoX;
 vec3 floco(vec3 q,float aS){ q.y=mod(q.y-uTempo*(0.6+aS*0.9),12.0);
-  q.x+=sin(uTempo*(0.5+aS)+aS*40.0)*0.35+uTempo*0.25; q.x=mod(q.x+24.0,48.0)-24.0;
+  q.x+=sin(uTempo*(0.5+aS)+aS*40.0)*0.35+uVentoX*(0.55+0.3*aS); q.x=mod(q.x+24.0,48.0)-24.0;
   q.z=mod(q.z+uTravel+48.0,64.0)-48.0; return q; }`;
 export function criarNeve(qtd,uniCom){
   const p=new Float32Array(qtd*3), s=new Float32Array(qtd);
   for(let i=0;i<qtd;i++){ p[i*3]=(Math.random()*2-1)*24; p[i*3+1]=Math.random()*12; p[i*3+2]=-48+Math.random()*64; s[i]=Math.random(); }
   const g=new THREE.BufferGeometry(); g.setAttribute('position',new THREE.BufferAttribute(p,3)); g.setAttribute('aS',new THREE.BufferAttribute(s,1));
-  const uni=Object.assign({uTempo:{value:0},uTravel:{value:0},uPx:{value:1},uVel:{value:0},uRastro:{value:0}},uniCom);
+  const uni=Object.assign({uTempo:{value:0},uTravel:{value:0},uPx:{value:1},uVel:{value:0},uRastro:{value:0},uVentoX:{value:0}},uniCom);
   const m=new THREE.ShaderMaterial({uniforms:uni,transparent:true,depthWrite:false,
     vertexShader:GLSL_FAROL+GLSL_FLOCO+`attribute float aS; varying float vA; varying float vB;
       void main(){ vec3 q=floco(position,aS);
@@ -169,6 +242,36 @@ export function criarNeve(qtd,uniCom){
     fragmentShader:`varying float vA; void main(){ gl_FragColor=vec4(vec3(vA),1.0); }`});
   const linhas=new THREE.LineSegments(g2,m2); linhas.frustumCulled=false; linhas.renderOrder=6;
   return {pts,linhas,uni};
+}
+
+// ---------- neve soprada rente ao chao (vento) ----------
+// Camadas finas que seguem o relevo, logo acima da neve, com "fios" de ruido esticados na direcao em que a neve corre
+// (o vento de lado + o chao passando). Rajadas passam como manchas mais densas; o carro segura o vento perto dele;
+// o farol acende o que passa na frente.
+export function criarVentoRasteiro(uniCom,qtd){
+  const uni=Object.assign({uTravel:{value:0},uVento:{value:new THREE.Vector2()},uDir:{value:new THREE.Vector2(1,0)},uTempo:{value:0},
+    uRajada:{value:0.5},uAmb:{value:0.3},uForca:{value:1}},uniCom);
+  const grupo=new THREE.Group(), geo=new THREE.PlaneGeometry(150,150,90,90); geo.rotateX(-Math.PI/2);
+  const camadas=[[0.16,1.0,1.15,3.7],[0.42,0.5,1.4,8.1]].slice(0,qtd||2);
+  for(const [h,dens,vel,sem] of camadas){
+    const m=new THREE.ShaderMaterial({uniforms:Object.assign({uH:{value:h},uDens:{value:dens},uVelC:{value:vel},uSem:{value:sem}},uni),
+      transparent:true,depthWrite:false,
+      vertexShader:'uniform float uTravel,uH; varying vec3 vP;\n'+GLSL_RUIDO+GLSL_ALTURA+
+        'void main(){ vec3 p=position; p.y=altura(p.xz)+uH; vP=p; gl_Position=projectionMatrix*viewMatrix*vec4(p,1.0); }',
+      fragmentShader:GLSL_RUIDO+GLSL_FAROL+`uniform float uTravel,uTempo,uRajada,uAmb,uForca,uH,uDens,uVelC,uSem; uniform vec2 uVento,uDir; varying vec3 vP;
+        `+GLSL_SOPRO.replace('vec2 w=qm-uVento','vec2 w=qm-uVento*uVelC+uSem')+`
+        void main(){
+          vec3 V=cameraPosition-vP; float d=length(V);
+          float a=soprado(vec2(vP.x,vP.z-uTravel),vP)*uDens*uForca;
+          a*=smoothstep(0.06,0.4,abs(V.y)/d);                          // de raspao vira faixa: some
+          a*=exp(-pow(d*0.03,2.0))*smoothstep(0.5,3.0,d);
+          if(a<0.004) discard;
+          vec3 cor=vec3(uAmb)+vec3(0.9,0.94,1.0)*farois(vP)*0.3;
+          gl_FragColor=vec4(cor,min(1.0,a*0.35));
+        }`});
+    const p=new THREE.Mesh(geo,m); p.renderOrder=3; p.frustumCulled=false; grupo.add(p);
+  }
+  return {grupo,uni};
 }
 
 // ---------- "fumacas" em billboards: nevoa em camadas + poeira de neve das rodas + vapor do escape ----------

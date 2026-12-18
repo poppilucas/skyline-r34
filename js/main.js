@@ -7,7 +7,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarSombra, criarFeixe, criarNeve, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
+import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarSombra, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
 import { criarCarroProvisorio, carregarR34 } from './carro3d.js';
 import { Som } from './som.js';
 /* global Carro, RB26_PARTIDA */
@@ -27,7 +27,9 @@ cena.environment=ambienteReflexos(renderer); cena.environmentIntensity=0.9;
 const camera=new THREE.PerspectiveCamera(30,1,0.1,900);
 
 const ceu=criarCeu(cena.fog.color); ceu.renderOrder=-2; cena.add(ceu);
-const chao=criarChao(); cena.add(chao.mesh);
+// luz dos farois compartilhada (chao, neve, nevoa, poeira e vento leem daqui)
+const uniFarol={uL0:{value:new THREE.Vector3()},uL1:{value:new THREE.Vector3()},uD0:{value:new THREE.Vector3(0,0,-1)},uD1:{value:new THREE.Vector3(0,0,-1)},uLuz:{value:0}};
+const chao=criarChao(uniFarol); cena.add(chao.mesh);
 cena.add(criarSombra());
 const hemi=new THREE.HemisphereLight(0x9aa1a8,0x101112,0.7); cena.add(hemi);
 const contraLuz=new THREE.DirectionalLight(0xc8ced4,0.8); contraLuz.position.set(4,9,14); cena.add(contraLuz);   // luz da nevoa atras do carro (contorno)
@@ -45,7 +47,6 @@ if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
   :'carro provisório'; 
 
 // luzes dos farois (spot) + feixes visiveis na nevoa
-const uniFarol={uL0:{value:new THREE.Vector3()},uL1:{value:new THREE.Vector3()},uD0:{value:new THREE.Vector3(0,0,-1)},uD1:{value:new THREE.Vector3(0,0,-1)},uLuz:{value:0}};
 const spots=[], feixes=[];
 for(let i=0;i<2;i++){
   const s=new THREE.SpotLight(0xe8efff,0,75,0.42,0.75,1.35); cena.add(s); cena.add(s.target); spots.push(s);
@@ -59,6 +60,7 @@ const nevoa=new Nevoa(texFumaca,uniFarol); cena.add(nevoa.mesh);
 const poeira=new Poeira(texFumaca,uniFarol); cena.add(poeira.mesh);
 const neve=criarNeve(toqueTela?1600:2600,uniFarol); cena.add(neve.pts,neve.linhas);
 nevoa.mat.uniforms.uAmb.value=0.34; poeira.mat.uniforms.uAmb.value=0.46;
+const ventoRas=criarVentoRasteiro(uniFarol,toqueTela?1:2); cena.add(ventoRas.grupo); // neve soprada rente ao chao
 
 // pos-processamento
 const composer=new EffectComposer(renderer); composer.setPixelRatio(PR);
@@ -133,7 +135,7 @@ function nivelFarol(t){ // pisca ao acender e depois firma
 }
 
 // ---------- laco ----------
-let relogio=0, antes=performance.now(), travel=0, vAnt=0, acelS=0, surto=0, tremor=0, angRoda=0;
+let ventoX=0, relogio=0, antes=performance.now(), travel=0, vAnt=0, acelS=0, surto=0, tremor=0, angRoda=0;
 const emissao={tras:0,frente:0,esc:0};
 const tmpV=new THREE.Vector3(), tmpD=new THREE.Vector3(), q=new THREE.Quaternion(), Z=new THREE.Vector3(0,0,1);
 const camAlvo=new THREE.Vector3();
@@ -226,6 +228,12 @@ function atualizar(dt){
   cena.fog.color.copy(COR_NEVOA).multiplyScalar(amb); cena.fog.density=THREE.MathUtils.lerp(0.06,0.026,revela);
   hemi.intensity=0.7*amb; contraLuz.intensity=0.45*amb; lateral.intensity=0.25*amb; cena.environmentIntensity=0.9*(0.12+0.88*revela);
   nevoa.mat.uniforms.uAmb.value=0.34*amb; poeira.mat.uniforms.uAmb.value=0.46*amb;
+  // vento de lado com rajadas lentas: empurra a neve que cai e a neve solta rente ao chao
+  const raj=THREE.MathUtils.clamp(0.5+0.32*Math.sin(relogio*0.21)+0.22*Math.sin(relogio*0.53+1.3)+0.12*Math.sin(relogio*1.37+0.4),0,1);
+  const vVento=2.2+6.5*raj; ventoX+=vVento*dt;
+  const vr=ventoRas.uni; vr.uVento.value.set(ventoX,0); vr.uDir.value.set(vVento,v).normalize(); vr.uTravel.value=travel; vr.uTempo.value=relogio;
+  vr.uRajada.value=0.45+0.55*raj; vr.uAmb.value=0.36*amb; neve.uni.uVentoX.value=ventoX;
+  const cu=chao.uni; cu.uVento.value.set(ventoX,0); cu.uDir.value.copy(vr.uDir.value); cu.uRajada.value=vr.uRajada.value; cu.uTempo.value=relogio;
   // camera: comeca atras, olhando as lanternas (a mesma pose da entrada); recua subindo e da a volta pelo lado esquerdo
   // ate o enquadramento do Hero na frente. Arrastar gira; velocidade abre o angulo e treme
   const retrato=camera.aspect<1, P0=Lant.pose(camera.aspect);
@@ -262,5 +270,5 @@ Lant.progresso(0.95); composer.render(0); Lant.progresso(1);
 Lant.pronto.then(()=>{ if(estado==='carregando') estado='espera'; });
 requestAnimationFrame(quadro);
 window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
-window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots};
+window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao};
 window.__estado=()=>({estado,tp:tPegou<0?-1:+(relogio-tPegou).toFixed(2),v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});
