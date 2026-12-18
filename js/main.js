@@ -108,14 +108,35 @@ segurar('bAcel','acel'); segurar('bFreio','freio');
 $('somBtn').addEventListener('click',()=>{ $('somBtn').classList.toggle('mudo',som.alternarMudo()); });
 document.addEventListener('visibilitychange',()=>som.pausar(document.hidden));
 
-// arrastar para girar a camera em volta do carro (volta sozinha para o enquadramento do Hero)
-const orb={az:0,alt:0,azAlvo:0,altAlvo:0,arrastando:false,ultimo:0,px:0,py:0};
-canvas.addEventListener('pointerdown',e=>{ if(estado==='espera'){ ligar(); return; } orb.arrastando=true; orb.px=e.clientX; orb.py=e.clientY; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener('pointermove',e=>{ if(!orb.arrastando) return; const k=4/innerWidth;
-  orb.azAlvo=THREE.MathUtils.clamp(orb.azAlvo-(e.clientX-orb.px)*k,-2.6,2.6); orb.altAlvo=THREE.MathUtils.clamp(orb.altAlvo+(e.clientY-orb.py)*k*0.6,-0.12,0.5);
+// arrastar gira a camera em volta do carro (360 graus); rodinha, pinca do trackpad ou dois dedos dao zoom.
+// O giro volta sozinho para o enquadramento do Hero depois de um tempo parado; o zoom fica onde a pessoa deixou
+const ZOOM_MIN=0.5, ZOOM_MAX=1.9, CENTRO_CARRO=new THREE.Vector3(0,0.7,0);
+// altura maxima que as dunas podem ter num ponto (o mesmo desenho de altura() em ambiente.js, com o ruido no maximo)
+const dunaMax=(x,z)=>{ const ss=THREE.MathUtils.smoothstep, lado=ss(Math.abs(x),3.5,16), longe=ss(Math.hypot(x,z),10,90);
+  return lado*(3.18*(0.55+1.6*longe)-0.5)+(1-lado)*0.03; };
+const orb={az:0,alt:0,azAlvo:0,altAlvo:0,zoom:1,zoomAlvo:1,arrastando:false,ultimo:0,px:0,py:0,dedos:new Map(),pinca:0,zoomPinca:1};
+const fazZoom=f=>{ if(estado!=='ligado') return; orb.zoomAlvo=THREE.MathUtils.clamp(orb.zoomAlvo*f,ZOOM_MIN,ZOOM_MAX); orb.ultimo=performance.now(); };
+const distDedos=()=>{ const [a,b]=[...orb.dedos.values()]; return Math.hypot(a.x-b.x,a.y-b.y); };
+canvas.addEventListener('pointerdown',e=>{ if(estado==='espera'){ ligar(); return; }
+  canvas.setPointerCapture(e.pointerId); orb.dedos.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(orb.dedos.size===2){ orb.arrastando=false; orb.pinca=distDedos(); orb.zoomPinca=orb.zoomAlvo; }
+  else if(orb.dedos.size===1){ orb.arrastando=true; orb.px=e.clientX; orb.py=e.clientY; } });
+canvas.addEventListener('pointermove',e=>{ if(!orb.dedos.has(e.pointerId)) return; orb.dedos.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(orb.dedos.size===2&&orb.pinca>0){ if(estado==='ligado') orb.zoomAlvo=THREE.MathUtils.clamp(orb.zoomPinca*orb.pinca/Math.max(20,distDedos()),ZOOM_MIN,ZOOM_MAX); orb.ultimo=performance.now(); return; }
+  if(!orb.arrastando) return; const k=4/innerWidth;
+  orb.azAlvo-=(e.clientX-orb.px)*k; orb.altAlvo=THREE.MathUtils.clamp(orb.altAlvo+(e.clientY-orb.py)*k*0.6,-0.12,0.5);
   orb.px=e.clientX; orb.py=e.clientY; orb.ultimo=performance.now(); });
-const soltaOrb=()=>{ orb.arrastando=false; orb.ultimo=performance.now(); };
+const soltaOrb=e=>{ orb.dedos.delete(e.pointerId); orb.ultimo=performance.now();
+  if(orb.dedos.size===1){ const [d]=[...orb.dedos.values()]; orb.arrastando=true; orb.px=d.x; orb.py=d.y; } else orb.arrastando=false;
+  if(orb.dedos.size<2) orb.pinca=0; };
 canvas.addEventListener('pointerup',soltaOrb); canvas.addEventListener('pointercancel',soltaOrb);
+canvas.addEventListener('wheel',e=>{ e.preventDefault(); const px=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*innerHeight:e.deltaY;
+  fazZoom(Math.exp(THREE.MathUtils.clamp(px,-120,120)*(e.ctrlKey?0.01:0.0015))); },{passive:false});
+// Safari no Mac: a pinca do trackpad vem como "gesture" (no iPhone os dedos ja tratam acima)
+let escalaGesto=1;
+canvas.addEventListener('gesturestart',e=>{ e.preventDefault(); escalaGesto=1; });
+canvas.addEventListener('gesturechange',e=>{ e.preventDefault(); if(orb.dedos.size>=2) return; fazZoom(escalaGesto/e.scale); escalaGesto=e.scale; });
+document.addEventListener('gesturestart',e=>e.preventDefault());
 
 // ---------- chegada ----------
 let estado='carregando', tLigou=-1, tPegou=-1, farol=0, hudMostrado=false, topoMostrado=false, entradaSumindo=false;
@@ -241,12 +262,16 @@ function atualizar(dt){
   const lerp=THREE.MathUtils.lerp;
   const R=lerp(lerp(P0.pos[2],retrato?13.5:10.5,k1),retrato?12:9.8,k2);
   const altura=lerp(lerp(P0.pos[1],1.8,k1),retrato?1.05:1.15,k2);
-  if(!orb.arrastando&&performance.now()-orb.ultimo>2500){ orb.azAlvo*=1-Math.min(1,dt*0.8); orb.altAlvo*=1-Math.min(1,dt*0.8); }
-  orb.az+=(orb.azAlvo-orb.az)*Math.min(1,dt*6); orb.alt+=(orb.altAlvo-orb.alt)*Math.min(1,dt*6);
+  { const volta=Math.round(orb.az/(2*Math.PI))*2*Math.PI; orb.az-=volta; orb.azAlvo-=volta; }   // sempre volta pelo caminho mais curto
+  if(!orb.arrastando&&!orb.dedos.size&&performance.now()-orb.ultimo>4000){ orb.azAlvo*=1-Math.min(1,dt*0.8); orb.altAlvo*=1-Math.min(1,dt*0.8); }
+  orb.az+=(orb.azAlvo-orb.az)*Math.min(1,dt*6); orb.alt+=(orb.altAlvo-orb.alt)*Math.min(1,dt*6); orb.zoom+=(orb.zoomAlvo-orb.zoom)*Math.min(1,dt*7);
   const vel=Math.min(1,v/75);
   const az=lerp(0,-2.28,k2)+orb.az+Math.sin(relogio*0.11)*0.035*k2;
   camAlvo.set(0,lerp(lerp(P0.alvo[1],0.75,k1),retrato?1.6:0.85,k2),lerp(lerp(P0.alvo[2],0.6,k1),retrato?-0.75:0.15,k2));
   camera.position.set(Math.sin(az)*R,altura+orb.alt*R*0.8,Math.cos(az)*R);
+  camera.position.sub(camAlvo).multiplyScalar(orb.zoom).add(camAlvo);
+  camera.position.y=Math.max(camera.position.y,dunaMax(camera.position.x,camera.position.z)+0.35);   // nunca entra nas dunas
+  camAlvo.lerp(CENTRO_CARRO,(1-THREE.MathUtils.smoothstep(orb.zoom,ZOOM_MIN,1))*0.7);                       // de perto, mira o carro
   const sh=vel*vel*0.045+(carro.ligado?0.002*k1:0);
   camera.position.x+=Math.sin(relogio*31.7)*sh; camera.position.y+=Math.sin(relogio*27.3+1.1)*sh*0.7;
   camera.lookAt(camAlvo);

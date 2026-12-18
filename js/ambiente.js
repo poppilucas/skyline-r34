@@ -104,8 +104,9 @@ function texturaNuvens(){ // atlas 2x2 de "fumacas" macias (r = brilho, a = opac
 
 function texturaSombra(){
   const c=document.createElement('canvas'); c.width=128; c.height=256; const x=c.getContext('2d');
-  const g=x.createRadialGradient(64,128,8,64,128,120); g.addColorStop(0,'rgba(0,0,0,0.95)'); g.addColorStop(0.55,'rgba(0,0,0,0.75)'); g.addColorStop(1,'rgba(0,0,0,0)');
-  x.fillStyle=g; x.fillRect(0,0,128,256); const t=new THREE.CanvasTexture(c); return t;
+  x.setTransform(1,0,0,2,0,0);   // elipse que cabe inteira no ladrilho: some suave ate a borda, sem linha reta
+  const g=x.createRadialGradient(64,64,4,64,64,63); g.addColorStop(0,'rgba(0,0,0,0.95)'); g.addColorStop(0.5,'rgba(0,0,0,0.78)'); g.addColorStop(0.8,'rgba(0,0,0,0.3)'); g.addColorStop(1,'rgba(0,0,0,0)');
+  x.fillStyle=g; x.fillRect(0,0,128,128); const t=new THREE.CanvasTexture(c); return t;
 }
 
 // ---------- reflexos (ambiente para a pintura) ----------

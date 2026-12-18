@@ -9,8 +9,8 @@ Site interativo de fã do Nissan Skyline GT-R R34.
 
 ## Como usar
 
-- **Computador:** ↑ ou espaço acelera, ↓ freia. Arraste para girar a câmera.
-- **Celular:** botões *Acelerar* e *Frear*. Arraste para girar a câmera.
+- **Computador:** ↑ ou espaço acelera, ↓ freia. Arraste para girar a câmera (volta inteira); rodinha do mouse ou pinça do trackpad para zoom.
+- **Celular:** botões *Acelerar* e *Frear*. Arraste com um dedo para girar a câmera, pinça com dois dedos para zoom.
 - O câmbio é automático: sobe perto do corte e reduz quando o giro cai.
 
 ## O que tem aqui
