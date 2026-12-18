@@ -10,7 +10,7 @@ const ENTRE=1.3325, RAIO=0.325, BITOLA=0.765;
 
 function materiais(){
   return {
-    pintura:new THREE.MeshPhysicalMaterial({color:0x060708,metalness:0.0,roughness:0.42,clearcoat:1,clearcoatRoughness:0.025,envMapIntensity:1.2}), // preto solido com verniz
+    pintura:new THREE.MeshPhysicalMaterial({color:0x040405,metalness:0.0,roughness:0.45,specularIntensity:0.3,clearcoat:1,clearcoatRoughness:0.02,envMapIntensity:1}), // preto solido: a base quase nao brilha, o verniz faz os reflexos nitidos
     vidro:new THREE.MeshPhysicalMaterial({color:0x06070a,metalness:0.2,roughness:0.03,clearcoat:1,envMapIntensity:1.4}),
     preto:new THREE.MeshStandardMaterial({color:0x050505,roughness:0.85}),
     plastico:new THREE.MeshStandardMaterial({color:0x121314,roughness:0.5,metalness:0.1}),
@@ -168,6 +168,60 @@ function separarRodas(m){ // os 4 pneus (ou as 4 rodas) vem numa malha so: separ
     out[k]={geo:ng,caixa:cx}; }
   return out;
 }
+// sombra de ambiente gravada nos vertices (atributo _ao, de ferramentas/ao_r34.mjs): escurece a luz indireta e os reflexos
+// nas frestas, caixas de roda e embaixo do carro, como o aoMap do three (mas sem precisar de uma segunda UV)
+function usarAO(material,forca){
+  if(material.userData.ao) return; material.userData.ao=true;
+  const antes=material.onBeforeCompile;
+  material.onBeforeCompile=(sh,r)=>{ if(antes) antes(sh,r);
+    sh.vertexShader='attribute float _ao;\nvarying float vAoV;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vAoV=_ao;');
+    sh.fragmentShader='varying float vAoV;\n'+sh.fragmentShader.replace('#include <aomap_fragment>',`
+      float ambientOcclusion=mix(1.0,vAoV*vAoV*(3.0-2.0*vAoV),${forca.toFixed(2)});
+      reflectedLight.indirectDiffuse*=ambientOcclusion;
+      #if defined( USE_CLEARCOAT )
+        clearcoatSpecularIndirect*=ambientOcclusion;
+      #endif
+      #if defined( USE_ENVMAP ) && defined( STANDARD )
+        float dotNVao=saturate(dot(geometryNormal,geometryViewDir));
+        reflectedLight.indirectSpecular*=computeSpecularOcclusion(dotNVao,ambientOcclusion,material.roughness);
+      #endif`); };
+  material.customProgramCacheKey=()=>'ao'+forca;
+  material.needsUpdate=true;
+}
+// sombra de contato: olha o carro de baixo para cima e marca o quao perto do chao cada parte esta (pneus = escuro total,
+// assoalho = escuro, laterais altas = nada); depois borra em duas larguras (contato + sombra aberta da luz da nevoa).
+// Feita uma vez so; vira um plano com textura embaixo do carro, que anda junto com ele.
+export function sombraDeContato(renderer,carro){
+  const LX=5.6, LZ=2.7, NX=256, NZ=128, ALT=0.75;
+  const rt=new THREE.WebGLRenderTarget(NZ,NX), cam=new THREE.OrthographicCamera(-LZ/2,LZ/2,LX/2,-LX/2,0,ALT+0.1);
+  cam.position.set(0,-0.05,0); cam.up.set(1,0,0); cam.lookAt(0,1,0);
+  const cena=new THREE.Scene(), raiz=carro.raiz, pai=raiz.parent, rot=raiz.rotation.y, pos=raiz.position.clone();
+  raiz.rotation.y=0; raiz.position.set(0,0,0); cena.add(raiz); raiz.updateMatrixWorld(true);
+  cena.overrideMaterial=new THREE.ShaderMaterial({side:THREE.DoubleSide,
+    vertexShader:'varying float vY; void main(){ vec4 w=modelMatrix*vec4(position,1.0); vY=w.y; gl_Position=projectionMatrix*viewMatrix*w; }',
+    fragmentShader:`varying float vY; void main(){ gl_FragColor=vec4(vec3(1.0-smoothstep(0.0,${ALT.toFixed(2)},vY)),1.0); }`});
+  const corAntes=renderer.getClearColor(new THREE.Color()), aAntes=renderer.getClearAlpha();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000,1); renderer.clear(); renderer.render(cena,cam);
+  const px=new Uint8Array(NZ*NX*4); renderer.readRenderTargetPixels(rt,0,0,NZ,NX,px);
+  renderer.setRenderTarget(null); renderer.setClearColor(corAntes,aAntes); rt.dispose(); cena.overrideMaterial.dispose();
+  raiz.rotation.y=rot; raiz.position.copy(pos); if(pai) pai.add(raiz);
+  // reorganiza para a textura do plano: coluna = x (comprimento), linha = z (largura)
+  const base=new Float32Array(NX*NZ); for(let r=0;r<NZ;r++) for(let c=0;c<NX;c++) base[r*NX+c]=px[(c*NZ+r)*4]/255;
+  const borra=(src,raio,passes)=>{ let a=Float32Array.from(src), b=new Float32Array(a.length);
+    for(let k=0;k<passes;k++){
+      for(let r=0;r<NZ;r++){ let s=0; for(let c=-raio;c<=raio;c++) s+=a[r*NX+Math.min(NX-1,Math.max(0,c))];
+        for(let c=0;c<NX;c++){ b[r*NX+c]=s/(2*raio+1); s+=a[r*NX+Math.min(NX-1,c+raio+1)]-a[r*NX+Math.max(0,c-raio)]; } }
+      for(let c=0;c<NX;c++){ let s=0; for(let r=-raio;r<=raio;r++) s+=b[Math.min(NZ-1,Math.max(0,r))*NX+c];
+        for(let r=0;r<NZ;r++){ a[r*NX+c]=s/(2*raio+1); s+=b[Math.min(NZ-1,r+raio+1)*NX+c]-b[Math.max(0,r-raio)*NX+c]; } } }
+    return a; };
+  const perto=borra(base,2,3), aberta=borra(base,9,3), d=new Uint8Array(NX*NZ*4);
+  for(let i=0;i<NX*NZ;i++){ const r=Math.floor(i/NX), c=i%NX, borda=Math.min(1,Math.min(r,NZ-1-r)/10)*Math.min(1,Math.min(c,NX-1-c)/10);
+    const a=1-(1-Math.pow(perto[i],1.3)*0.95)*(1-aberta[i]*0.6), v=Math.round(255*Math.min(1,a)*borda); d[i*4]=d[i*4+1]=d[i*4+2]=v; d[i*4+3]=255; }
+  const tex=new THREE.DataTexture(d,NX,NZ); tex.magFilter=THREE.LinearFilter; tex.minFilter=THREE.LinearFilter; tex.needsUpdate=true;
+  const g=new THREE.PlaneGeometry(LX,LZ); g.rotateX(-Math.PI/2);
+  const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({color:0x000000,alphaMap:tex,transparent:true,depthWrite:false,opacity:0.92}));
+  m.position.y=0.008; m.renderOrder=1; raiz.add(m); return m;
+}
 export async function carregarR34(url,progresso){
   const gltf=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(url,e=>{ if(progresso&&e.total) progresso(e.loaded/e.total); });
   const P={}; gltf.scene.traverse(o=>{ if(o.isMesh) P[o.name]=o; });
@@ -180,6 +234,8 @@ export async function carregarR34(url,progresso){
   P.Material.material=M.lenteF;
   const lant=P.Material009.material; lant.emissive.setRGB(1,0.09,0.05); lant.emissiveIntensity=0; M.lanternaTex=lant; // tinge de vermelho ate a parte branca (luz de re), que nao acende aqui
   for(const n of ['Material010','Material012']) P[n].material.envMapIntensity=1;
+  // sombra de ambiente: em tudo que tem o atributo (o cromado dentro dos farois fica de fora: la dentro e claro de verdade)
+  for(const [n,m] of Object.entries(P)) if(m.geometry.attributes._ao&&n!=='Material005'&&!Array.isArray(m.material)) usarAO(m.material,1);
   // tudo menos as rodas vai no corpo (que balanca com a aceleracao)
   const rodasMalha=[P.Material010,P.Material012];
   for(const m of Object.values(P)) if(!rodasMalha.includes(m)){ corpo.add(m); }

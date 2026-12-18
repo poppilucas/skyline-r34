@@ -7,8 +7,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarSombra, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
-import { criarCarroProvisorio, carregarR34 } from './carro3d.js';
+import { COR_NEVOA, ambienteReflexos, ambienteEstudio, criarCeu, criarChao, criarLuzFundo, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
+import { criarCarroProvisorio, carregarR34, sombraDeContato } from './carro3d.js';
 import { Som } from './som.js';
 /* global Carro, RB26_PARTIDA */
 
@@ -30,7 +30,6 @@ const ceu=criarCeu(cena.fog.color); ceu.renderOrder=-2; cena.add(ceu);
 // luz dos farois compartilhada (chao, neve, nevoa, poeira e vento leem daqui)
 const uniFarol={uL0:{value:new THREE.Vector3()},uL1:{value:new THREE.Vector3()},uD0:{value:new THREE.Vector3(0,0,-1)},uD1:{value:new THREE.Vector3(0,0,-1)},uLuz:{value:0}};
 const chao=criarChao(uniFarol); cena.add(chao.mesh);
-cena.add(criarSombra());
 const hemi=new THREE.HemisphereLight(0x9aa1a8,0x101112,0.7); cena.add(hemi);
 const contraLuz=new THREE.DirectionalLight(0xc8ced4,0.8); contraLuz.position.set(4,9,14); cena.add(contraLuz);   // luz da nevoa atras do carro (contorno)
 const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-10,4,-2); cena.add(lateral);
@@ -41,6 +40,14 @@ let carro3d;
 if(qs.has('provisorio')) carro3d=criarCarroProvisorio();
 else try{ carro3d=await carregarR34('modelo/r34.glb',f=>Lant.progresso(0.15+0.7*f)); }
 catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3d=criarCarroProvisorio(); }
+sombraDeContato(renderer,carro3d);   // sombra de contato feita do formato do carro (troca a mancha oval de antes)
+// o carro reflete um "estudio na nevoa" proprio (caixas de luz fortes); a neve e o resto continuam com o ambiente da cena
+const estudioCarro=[];
+carro3d.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
+  if(!m.isMeshStandardMaterial||m.roughness>0.5||estudioCarro.includes(m)) continue;
+  m.envMap=null; m.userData.envBase=m.envMapIntensity*(m.transparent?0.45:m.metalness>0.5?0.5:1); estudioCarro.push(m); } });
+{ const env=ambienteEstudio(renderer); for(const m of estudioCarro){ m.envMap=env; m.needsUpdate=true; } }
+const brilhoEstudio=k=>{ for(const m of estudioCarro) m.envMapIntensity=m.userData.envBase*k; };
 cena.add(carro3d.raiz); Lant.progresso(0.86);
 if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
   ?'<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'
@@ -57,6 +64,7 @@ const luzCauda=new THREE.PointLight(0xff2010,0,7,1.6); cena.add(luzCauda);
 // nevoa, neve, poeira
 const texFumaca=texturasFumaca();
 const nevoa=new Nevoa(texFumaca,uniFarol); cena.add(nevoa.mesh);
+const luzFundo=criarLuzFundo(); cena.add(luzFundo.mesh);
 const poeira=new Poeira(texFumaca,uniFarol); cena.add(poeira.mesh);
 const neve=criarNeve(toqueTela?1600:2600,uniFarol); cena.add(neve.pts,neve.linhas);
 nevoa.mat.uniforms.uAmb.value=0.34; poeira.mat.uniforms.uAmb.value=0.46;
@@ -259,7 +267,7 @@ function atualizar(dt){
   // chegada: tudo escuro ate o motor pegar; os farois acendem e o ambiente vai aparecendo enquanto a camera da a volta
   const revela=tp<0?0:ease((tp-1.5)/4.2), amb=0.03+0.97*revela;
   cena.fog.color.copy(COR_NEVOA).multiplyScalar(amb); cena.fog.density=THREE.MathUtils.lerp(0.06,0.026,revela);
-  hemi.intensity=0.7*amb; contraLuz.intensity=0.45*amb; lateral.intensity=0.25*amb; cena.environmentIntensity=0.9*(0.12+0.88*revela);
+  hemi.intensity=0.7*amb; contraLuz.intensity=0.45*amb; lateral.intensity=0.25*amb; cena.environmentIntensity=0.9*(0.12+0.88*revela); brilhoEstudio(0.12+0.88*revela);
   nevoa.mat.uniforms.uAmb.value=0.34*amb; poeira.mat.uniforms.uAmb.value=0.46*amb;
   // vento de lado com rajadas lentas: empurra a neve que cai e a neve solta rente ao chao
   const raj=THREE.MathUtils.clamp(0.5+0.32*Math.sin(relogio*0.21)+0.22*Math.sin(relogio*0.53+1.3)+0.12*Math.sin(relogio*1.37+0.4),0,1);
@@ -289,6 +297,10 @@ function atualizar(dt){
   camera.lookAt(camAlvo);
   atualizarFov(vel*0.22);
   ceu.position.copy(camera.position);
+  { // luz de fundo: sempre atras do carro, olhando da camera; acende junto com a cena
+    const dx=-camera.position.x, dz=-camera.position.z, l=Math.hypot(dx,dz)||1;
+    luzFundo.mesh.position.set(dx/l*7,1.9,dz/l*7); luzFundo.mesh.quaternion.copy(camera.quaternion); luzFundo.mesh.scale.set(17,9,1);
+    luzFundo.uni.uForca.value=0.075*revela; luzFundo.uni.uTempo.value=relogio; luzFundo.uni.uDeriva.value=travel*0.004; }
 
   // painel e topo aparecem no fim da volta
   if(carro.ligado&&tp>4.8&&!topoMostrado){ topoMostrado=true; document.querySelector('header').classList.remove('some'); $('credito').classList.remove('some'); }
