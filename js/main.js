@@ -87,14 +87,17 @@ addEventListener('resize',redimensionar); redimensionar();
 const carro=new Carro(), ent={acel:0,freio:0}; window.carro=carro; window.ent=ent;
 Object.assign(carro,{lenta:1160, amostraPartida:{pegou:RB26_PARTIDA.pegou,rpmPega:700}, estrondo:{pico:2400,subida:0.22,carga:1.0,tau:0.35,dur:1.3}, espRpmMin:5000, espAssovioMin:0.5, perfil:RB26}); // espirro so com o assovio da turbina soando (~5800 rpm pra cima)
 const som=new Som();
-function cambio(){ // cambio manual (setas). Ajudas: do ponto morto, acelerar engata a 1a; parado sem acelerar, volta para a 1a
+function cambio(){ // cambio manual (setas). Em ponto morto o motor so gira solto: acelerar nao engata marcha.
+  // Ajudas: parado sem acelerar, volta da 2a pra cima para a 1a; lembretes no corte de giro e (uma vez) acelerando parado em N
   if(!carro.ligado||carro.troca>0) return;
-  if(carro.marcha===0){ if(ent.acel>0.1) carro.subir(); return; }
+  if(carro.marcha===0){ noCorte=0; emN=ent.acel>0.5&&carro.v<0.5?emN+1:0;
+    if(emN===120&&!lembrouN){ lembrouN=true; carro.aviso=toqueTela?'Engate a 1ª ▲':'Engate a 1ª →'; carro.avisoT=2.5; }
+    return; }
   if(carro.marcha>1&&carro.v<0.5&&ent.acel<0.05) carro.trocar(1);
   noCorte=carro.rpm>carro.limite-450&&ent.acel>0.5&&carro.marcha<6?noCorte+1:0;   // segurando no corte: lembra de subir a marcha
   if(noCorte===50){ carro.aviso=toqueTela?'Suba a marcha ▲':'Suba a marcha →'; carro.avisoT=2; }
 }
-let noCorte=0;
+let noCorte=0, emN=0, lembrouN=false;
 function trocarMarcha(d){ if(!carro.ligado||estado!=='ligado') return false;
   const antes=carro.marcha; d>0?carro.subir():carro.reduzir(); const mudou=carro.marcha!==antes;
   if(mudou&&navigator.vibrate) navigator.vibrate(8); return mudou; }
