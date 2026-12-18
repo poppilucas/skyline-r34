@@ -11,7 +11,7 @@ Site interativo de fã do Nissan Skyline GT-R R34.
 
 - **Câmbio manual:** em ponto morto (N) o motor só gira solto; para andar, suba para a 1ª. Parado sem acelerar, volta sozinho da 2ª pra cima para a 1ª. Segurando no corte de giro, aparece o lembrete para subir a marcha.
 - **Computador:** ↑ ou espaço acelera, ↓ freia, → / ← (ou E / Q) sobe e reduz marcha. Arraste para girar a câmera (volta inteira); rodinha do mouse ou pinça do trackpad para zoom.
-- **Celular:** setas de marcha ▲ ▼ à esquerda (com a marcha no meio); *Frear* e *Acelerar* retangulares à direita, como pedais. Arraste com um dedo para girar a câmera, pinça com dois dedos para zoom.
+- **Celular:** sempre na vertical; se o celular deitar, o site gira junto e continua em pé (`js/tela.js`, porque o Safari não deixa travar a orientação). Setas de marcha ▲ ▼ à esquerda (com a marcha no meio); *Frear* e *Acelerar* retangulares à direita, como pedais. Arraste com um dedo para girar a câmera, pinça com dois dedos para zoom.
 - O câmbio é automático: sobe perto do corte e reduz quando o giro cai.
 
 ## O que tem aqui

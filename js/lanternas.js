@@ -18,7 +18,7 @@
   const pct=document.getElementById('pct'), botao=document.getElementById('ligar');
   let W=1,H=1,DPR=1,L=[];
   function layout(){
-    DPR=Math.min(2,devicePixelRatio||1); W=innerWidth; H=innerHeight; cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
+    DPR=Math.min(2,devicePixelRatio||1); W=window.Tela?Tela.w:innerWidth; H=window.Tela?Tela.h:innerHeight; cv.width=Math.round(W*DPR); cv.height=Math.round(H*DPR);
     const p=pose(W/H), zc=p.pos[2];
     L=LANT.map(l=>{ const s=W/(2*(zc-l.z)*p.t); return {x:W/2+l.x*s, y:H/2-(l.y-ALT)*s, r:l.r*s}; });
     const baixo=Math.max(...L.map(l=>l.y+l.r)), folga=Math.max(54,L[0].r*2.6);

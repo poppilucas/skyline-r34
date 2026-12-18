@@ -6,7 +6,12 @@
 <meta name="theme-color" content="#0b0c0d">
 <title>Skyline GT-R R34 · Névoa</title>
 <style>
-  :root{ --t:#d9dcdf; --t2:#8b9095; --linha:rgba(220,225,230,.16); --caixa:rgba(18,19,21,.55); }
+  :root{ --t:#d9dcdf; --t2:#8b9095; --linha:rgba(220,225,230,.16); --caixa:rgba(18,19,21,.55);
+    --vw:1vw; --sa-t:env(safe-area-inset-top); --sa-b:env(safe-area-inset-bottom); }
+  /* celular deitado: o app gira (js/tela.js) e as areas seguras do topo/base vem das laterais da tela */
+  html.gira-esq{ --sa-t:env(safe-area-inset-left); --sa-b:env(safe-area-inset-right); }
+  html.gira-dir{ --sa-t:env(safe-area-inset-right); --sa-b:env(safe-area-inset-left); }
+  #app{ position:fixed; inset:0; overflow:hidden; }
   *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   html,body{ margin:0; height:100%; background:#0b0c0d; color:var(--t); overflow:hidden; overscroll-behavior:none;
     font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif; -webkit-user-select:none; user-select:none; }
@@ -16,7 +21,7 @@
   #ui button{ pointer-events:auto; font:inherit; color:inherit; background:var(--caixa); border:1px solid var(--linha); cursor:pointer;
     -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
   header{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start;
-    padding:calc(env(safe-area-inset-top) + 22px) 24px 0; }
+    padding:calc(var(--sa-t) + 22px) 24px 0; }
   .marca{ font-size:11px; letter-spacing:.32em; text-transform:uppercase; line-height:1.7; padding:8px 12px; background:var(--caixa); border:1px solid var(--linha); }
   .marca b{ font-weight:600; } .marca span{ color:var(--t2); }
   #somBtn{ font-size:10px; letter-spacing:.3em; padding:9px 12px; text-transform:uppercase; }
@@ -40,19 +45,19 @@
   .some{ opacity:0; pointer-events:none !important; }
   .some *{ pointer-events:none !important; }
   /* painel */
-  #hud{ position:absolute; left:24px; bottom:calc(env(safe-area-inset-bottom) + 24px); transition:opacity 1.5s ease; }
-  #vel{ font-size:clamp(46px,9vw,72px); font-weight:200; line-height:1; letter-spacing:.02em; }
+  #hud{ position:absolute; left:24px; bottom:calc(var(--sa-b) + 24px); transition:opacity 1.5s ease; }
+  #vel{ font-size:clamp(46px,calc(var(--vw)*9),72px); font-weight:200; line-height:1; letter-spacing:.02em; }
   #vel small{ font-size:11px; letter-spacing:.3em; color:var(--t2); margin-left:8px; font-weight:400; }
   .linhaInfo{ display:flex; gap:18px; margin-top:10px; font-size:10px; letter-spacing:.3em; color:var(--t2); text-transform:uppercase; }
   .linhaInfo b{ color:var(--t); font-weight:500; letter-spacing:.1em; margin-left:6px; }
-  .barra{ width:min(260px,52vw); height:1px; background:var(--linha); margin-top:12px; position:relative; }
+  .barra{ width:min(260px,calc(var(--vw)*52)); height:1px; background:var(--linha); margin-top:12px; position:relative; }
   .barra i{ position:absolute; left:0; top:-1px; height:3px; background:#d9dcdf; width:0; }
   .barra.turbo i{ background:#8b9095; }
   .barra .corte{ position:absolute; left:92%; top:-4px; width:1px; height:9px; background:#a33; }
-  #dica{ position:absolute; right:24px; bottom:calc(env(safe-area-inset-bottom) + 28px); font-size:10px; letter-spacing:.3em; color:var(--t2); text-transform:uppercase; text-align:right; line-height:2; transition:opacity 1.5s ease; }
+  #dica{ position:absolute; right:24px; bottom:calc(var(--sa-b) + 28px); font-size:10px; letter-spacing:.3em; color:var(--t2); text-transform:uppercase; text-align:right; line-height:2; transition:opacity 1.5s ease; }
   #dica b{ color:var(--t); font-weight:500; }
   /* controles de toque */
-  #toque{ position:absolute; left:0; right:0; bottom:calc(env(safe-area-inset-bottom) + 18px); display:none; justify-content:space-between; align-items:flex-end; padding:0 18px; transition:opacity 1.5s ease; }
+  #toque{ position:absolute; left:0; right:0; bottom:calc(var(--sa-b) + 18px); display:none; justify-content:space-between; align-items:flex-end; padding:0 18px; transition:opacity 1.5s ease; }
   #toque button{ touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; border-radius:8px; font-size:10px; letter-spacing:.25em; text-indent:.25em; text-transform:uppercase; transition:background .12s, border-color .12s; }
   #toque button.ativo{ background:rgba(220,225,230,.24); border-color:rgba(220,225,230,.5); }
   #toque button.nega{ border-color:rgba(255,80,60,.7); }
@@ -62,14 +67,16 @@
   #toque .pedais{ display:flex; align-items:flex-end; gap:10px; }
   #bFreio{ width:82px; height:96px; } #bAcel{ width:82px; height:132px; }
   #aviso{ margin-top:8px; font-size:9px; letter-spacing:.25em; text-transform:uppercase; color:#d46a5a; min-height:12px; }
-  body.touch #toque{ display:flex; } body.touch #dica{ display:none; } body.touch #hud{ left:50%; transform:translateX(-50%); bottom:calc(env(safe-area-inset-bottom) + 160px); text-align:center; }
-  @media (orientation:landscape){ body.touch #hud{ bottom:calc(env(safe-area-inset-bottom) + 18px); } }
+  body.touch #toque{ display:flex; } body.touch #dica{ display:none; } body.touch #hud{ left:50%; transform:translateX(-50%); bottom:calc(var(--sa-b) + 160px); text-align:center; }
+  @media (orientation:landscape){ html:not(.girado) body.touch #hud{ bottom:calc(var(--sa-b) + 18px); } }
   body.touch .linhaInfo{ justify-content:center; } body.touch .barra{ margin-left:auto; margin-right:auto; }
-  #credito{ position:absolute; left:24px; top:calc(env(safe-area-inset-top) + 78px); font-size:9px; letter-spacing:.2em; color:#5d6267; text-transform:uppercase; max-width:60vw; line-height:1.8; }
+  #credito{ position:absolute; left:24px; top:calc(var(--sa-t) + 78px); font-size:9px; letter-spacing:.2em; color:#5d6267; text-transform:uppercase; max-width:calc(var(--vw)*60); line-height:1.8; }
 </style>
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
 </head>
 <body>
+<div id="app">
+<script src="js/tela.js"></script>
 <div id="entrada">
   <canvas id="lanternas"></canvas>
   <div id="pct" class="mono">0%</div>
@@ -95,6 +102,7 @@
     <div class="cambio"><button id="bSobe" aria-label="Subir marcha">▲</button><b id="marchaToque" class="mono">N</b><button id="bReduz" aria-label="Reduzir marcha">▼</button></div>
     <div class="pedais"><button id="bFreio">Frear</button><button id="bAcel">Acelerar</button></div>
   </div>
+</div>
 </div>
 <!-- motor de som (o mesmo do app rb26-som-motor, versao v28) -->
 <script src="som/dsp.js"></script>

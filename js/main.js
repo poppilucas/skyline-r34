@@ -73,7 +73,8 @@ composer.addPass(new OutputPass());
 const trat=new ShaderPass(TratamentoShader); composer.addPass(trat);
 
 function redimensionar(){
-  const w=innerWidth, h=innerHeight; renderer.setSize(w,h,false); composer.setSize(w,h); camera.aspect=w/h;
+  // Tela (js/tela.js): tamanho do app; com o celular deitado ele continua em pe
+  const w=Tela.w, h=Tela.h; renderer.setSize(w,h,false); composer.setSize(w,h); camera.aspect=w/h;
   trat.uniforms.uAspecto.value=w/h; neve.uni.uPx.value=h*PR/900; atualizarFov(0);
 }
 let fovBase=30;
@@ -129,19 +130,19 @@ const orb={az:0,alt:0,azAlvo:0,altAlvo:0,zoom:1,zoomAlvo:1,arrastando:false,ulti
 const fazZoom=f=>{ if(estado!=='ligado') return; orb.zoomAlvo=THREE.MathUtils.clamp(orb.zoomAlvo*f,ZOOM_MIN,ZOOM_MAX); orb.ultimo=performance.now(); };
 const distDedos=()=>{ const [a,b]=[...orb.dedos.values()]; return Math.hypot(a.x-b.x,a.y-b.y); };
 canvas.addEventListener('pointerdown',e=>{ if(estado==='espera'){ ligar(); return; }
-  canvas.setPointerCapture(e.pointerId); orb.dedos.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  canvas.setPointerCapture(e.pointerId); const q=Tela.ponto(e.clientX,e.clientY); orb.dedos.set(e.pointerId,q);
   if(orb.dedos.size===2){ orb.arrastando=false; orb.pinca=distDedos(); orb.zoomPinca=orb.zoomAlvo; }
-  else if(orb.dedos.size===1){ orb.arrastando=true; orb.px=e.clientX; orb.py=e.clientY; } });
-canvas.addEventListener('pointermove',e=>{ if(!orb.dedos.has(e.pointerId)) return; orb.dedos.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  else if(orb.dedos.size===1){ orb.arrastando=true; orb.px=q.x; orb.py=q.y; } });
+canvas.addEventListener('pointermove',e=>{ if(!orb.dedos.has(e.pointerId)) return; const q=Tela.ponto(e.clientX,e.clientY); orb.dedos.set(e.pointerId,q);
   if(orb.dedos.size===2&&orb.pinca>0){ if(estado==='ligado') orb.zoomAlvo=THREE.MathUtils.clamp(orb.zoomPinca*orb.pinca/Math.max(20,distDedos()),ZOOM_MIN,ZOOM_MAX); orb.ultimo=performance.now(); return; }
-  if(!orb.arrastando) return; const k=4/innerWidth;
-  orb.azAlvo-=(e.clientX-orb.px)*k; orb.altAlvo=THREE.MathUtils.clamp(orb.altAlvo+(e.clientY-orb.py)*k*0.6,-0.12,0.5);
-  orb.px=e.clientX; orb.py=e.clientY; orb.ultimo=performance.now(); });
+  if(!orb.arrastando) return; const k=4/Tela.w;
+  orb.azAlvo-=(q.x-orb.px)*k; orb.altAlvo=THREE.MathUtils.clamp(orb.altAlvo+(q.y-orb.py)*k*0.6,-0.12,0.5);
+  orb.px=q.x; orb.py=q.y; orb.ultimo=performance.now(); });
 const soltaOrb=e=>{ orb.dedos.delete(e.pointerId); orb.ultimo=performance.now();
   if(orb.dedos.size===1){ const [d]=[...orb.dedos.values()]; orb.arrastando=true; orb.px=d.x; orb.py=d.y; } else orb.arrastando=false;
   if(orb.dedos.size<2) orb.pinca=0; };
 canvas.addEventListener('pointerup',soltaOrb); canvas.addEventListener('pointercancel',soltaOrb);
-canvas.addEventListener('wheel',e=>{ e.preventDefault(); const px=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*innerHeight:e.deltaY;
+canvas.addEventListener('wheel',e=>{ e.preventDefault(); const px=e.deltaMode===1?e.deltaY*16:e.deltaMode===2?e.deltaY*Tela.h:e.deltaY;
   fazZoom(Math.exp(THREE.MathUtils.clamp(px,-120,120)*(e.ctrlKey?0.01:0.0015))); },{passive:false});
 // Safari no Mac: a pinca do trackpad vem como "gesture" (no iPhone os dedos ja tratam acima)
 let escalaGesto=1;
