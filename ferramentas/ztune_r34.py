@@ -2,7 +2,7 @@
 #   - para-lamas dianteiros e traseiros mais largos (a lataria em volta das rodas vai para fora, sumindo antes das portas);
 #   - rodas Nismo LM GT4 pretas (5 raios concavos com uma quina no meio, aro com degrau), um pouco mais para fora,
 #     acompanhando os para-lamas, com o aro um pouco maior e o pneu mais baixo (o diametro de fora e o mesmo);
-#   - capo com a tomada de ar larga e baixa, com 4 laminas (aberturas viradas para a frente);
+#   - capo com a tomada de ar do Z-Tune: nariz liso e 4 laminas com as aberturas viradas para tras;
 #   - dutos verticais com 2 aletas nos cantos do para-choque, na frente das rodas;
 #   - o labio embaixo do para-choque da frente na cor do carro (era preto);
 #   - a carroceria 25 mm mais baixa (as rodas ficam no lugar).
@@ -270,93 +270,112 @@ def labio_na_cor():
 labio_na_cor()
 
 # ---------------------------------------------------------------- capo Z-Tune: tomada de ar com 4 laminas
-# Como o capo do Z-Tune: um bloco largo (quase ate os vincos do capo) e baixo. Na frente, um "nariz" liso e comprido que
-# sobe do capo; depois 4 aberturas finas viradas para a frente (o ar entra por elas), cada uma na frente de uma lamina.
-# As laminas sao mais retas que o capo (a borda da frente fica alta e a de tras desce ate a abertura seguinte), entao o
-# bloco nao cresce para tras; atras, a ultima placa desce suave ate o capo, sem parede. Em planta, as aberturas curvam
-# para a frente no meio. Nas laterais tudo desce ate o capo com um filete (dali aparecem os triangulos escuros).
+# Medidas tiradas de fotos do carro de verdade (uma camera ajustada a uma foto de frente, com o capo do modelo projetado
+# nela). Um bloco na frente do capo: comeca ~16 cm atras da borda da frente e termina a ~36 cm do para-brisa.
+#   - na frente, um "nariz": uma rampa lisa que sobe do capo, com os cantos arredondados (o ponto mais alto do bloco);
+#   - atras dele, 4 laminas a cada 10,4 cm. Cada lamina comeca baixa na frente e sobe ate a borda lateral atras; ali ela
+#     termina num degrau com a abertura virada para tras (para o para-brisa). De frente quase nao se ve as aberturas;
+#   - dos lados, uma borda que desce do nariz para tras e vira duas aletas que somem no capo depois da ultima lamina.
+#     Entre a borda e cada lamina fica uma parede em triangulo (alta na frente da lamina, sumindo atras);
+#   - por fora, a borda desce ate o capo num chanfro arredondado (mais largo onde o bloco e mais alto).
+# As alturas sao medidas a partir do capo original (o bloco acompanha a curva dele).
 def capo():
     corpo, escuro = P['Material.001'], P['Material.003']
     bvh = BVHTree.FromObject(corpo, bpy.context.evaluated_depsgraph_get())
-    X_NARIZ, X_TRAS = 1.80, 1.12                    # onde o bloco comeca a subir (frente) e onde termina (atras)
-    FENDAS = [1.59, 1.48, 1.38, 1.28]               # aberturas, da frente para tras
-    BAIXO, ALTO = 0.010, 0.030                      # altura (sobre o capo) na frente de cada abertura e na borda da lamina
-    CURVA, FIL, BORDA, PAREDE = 0.012, 0.028, 0.016, 0.0045   # curva em planta, filete de fora, borda lateral, parede de dentro
-    def meia(x):                                    # meia largura: quase reta, abrindo um pouco no nariz
-        return 0.355 + 0.012 * ss(X_TRAS, X_NARIZ, x) + 0.030 * ss(FENDAS[0] + 0.05, X_NARIZ + 0.01, x)
-    # colunas pela distancia ate a beira do bloco: filete, borda, parede de dentro, e o miolo ate o meio
-    D_FIL = [0.0, 0.003, 0.007, 0.012, 0.017, 0.022, FIL]
-    D_BORDA = [FIL + BORDA * 0.5, FIL + BORDA]
-    D_PAREDE = [FIL + BORDA + PAREDE * k / 3 for k in (1, 2, 3)]
-    D0, NM = FIL + BORDA + PAREDE, 22
-    def colunas(s):
-        ds = D_FIL + D_BORDA + D_PAREDE + [D0 + (meia(s) - D0) * k / NM for k in range(1, NM + 1)]
-        return [(-1, d) for d in ds] + [(1, d) for d in reversed(ds[:-1])]
-    def ponto(s, lado_, d, h):
-        m = meia(s); y = lado_ * (m - d); x = s + CURVA * (1 - (y / m) ** 2)
-        hit = bvh.ray_cast((x, y, 2.5), (0, 0, -1)); assert hit[0] is not None, (x, y)
-        return Vector((x, y, hit[0].z + h - 0.002))
-    def coss(a, b, t): return a + (b - a) * (0.5 - 0.5 * math.cos(math.pi * t))
-    def lamina(t): return BAIXO + (ALTO - BAIXO) * (1 - t) + 0.004 * math.sin(math.pi * t)
-    # perfis (s, altura) de cada pedaco: o nariz (sobe arredondado do capo e depois e uma lamina comprida),
-    # as laminas (borda da frente arredondada, descem ate a proxima abertura) e a placa de tras (desce ate o capo)
-    pecas = [[(X_NARIZ - (X_NARIZ - FENDAS[0]) * t, coss(0.0, 1.0, min(1.0, t / 0.15)) * lamina(t)) for t in (i / 24 for i in range(25))]]
-    for a, b in zip(FENDAS, FENDAS[1:]):
-        pecas.append([(a - (a - b) * t, lamina(t) - 0.004 * (1 - min(1.0, t / 0.10)) ** 2)
-                      for t in (0.0, 0.02, 0.05, 0.10, 0.2, 0.35, 0.5, 0.65, 0.8, 0.92, 1.0)])
-    r = FENDAS[-1] - 0.014
-    pecas.append([(FENDAS[-1], ALTO - 0.004), (FENDAS[-1] - 0.006, ALTO - 0.0005), (r, ALTO)]
-                 + [(r - (r - X_TRAS) * t / 10, coss(ALTO, 0.0, t / 10)) for t in range(1, 11)])
-    # a borda lateral fica na altura da lamina mais alta, do pico do nariz ate a placa de tras; por dentro dela, a
-    # parede escura mostra o vao de cada lamina (os triangulos que aparecem de lado no carro de verdade)
-    s_pico = X_NARIZ - 0.15 * (X_NARIZ - FENDAS[0])
-    def altura(s, hs, d):
-        wb = ss(FENDAS[-1] - 0.06, FENDAS[-1] - 0.01, s) * (1 - ss(s_pico - 0.01, s_pico + 0.01, s))
-        hb = hs + (max(hs, ALTO - 0.001) - hs) * wb
-        dentro = ss(FIL + BORDA, D0, d)              # 0 na borda, 1 depois da parede
-        return ss(0.0, FIL, d) * (hb + (hs - hb) * dentro), hb - hs
+    YC = 0.007                                      # meio do carro em y
+    XF, X1, PASSO, N, X_FIM = 1.985, 1.885, 0.104, 4, 1.355   # frente do nariz, fim do nariz, passo, laminas, fim das aletas
+    TRAS = [X1 - PASSO * (k + 1) for k in range(N)] # borda de tras de cada lamina
+    W_IN, TOPO = 0.268, 0.007                       # meia largura das laminas; topo da borda lateral
+    H0, H4, QUEDA, LABIO = 0.055, 0.030, 0.031, 0.005   # nariz, borda na ultima lamina, degrau, borda arredondada
+    def R(x):                                       # altura da borda lateral (no nariz, a altura do nariz)
+        if x >= X1: return H0
+        if x >= TRAS[-1]: return H0 + (H4 - H0) * (X1 - x) / (X1 - TRAS[-1])
+        return H4 * max(0.0, (x - X_FIM) / (TRAS[-1] - X_FIM)) ** 1.3
+    def C(x): return 0.012 + 0.75 * R(x)            # largura do chanfro de fora
+    # o nariz e uma rampa lisa do capo ate o topo (o comprimento todo do nariz), com os cantos arredondados em planta:
+    # em x a rampa e esticada para o comprimento do nariz (XF - X1); dos lados e o chanfro C
+    C0 = C(XF); WB0 = W_IN + TOPO + C0              # largura do chanfro e meia largura da base no nariz
+    def xe(x): return XF - (XF - x) * C0 / (XF - X1)  # x "esticado": a rampa da frente fica do tamanho do chanfro
+    def dentro(x, y):                               # distancia ate a beira da base (retangulo de cantos arredondados)
+        qx, qy = xe(x) - (XF - C0), abs(y) - (WB0 - C0)
+        return -(math.hypot(max(qx, 0), max(qy, 0)) + min(max(qx, qy), 0) - C0)
+    def meia_base(x):                               # meia largura da base nessa linha (no nariz, com os cantos)
+        if x <= X1: return W_IN + TOPO + C(x)
+        dx = xe(x) - (XF - C0)
+        return WB0 if dx <= 0 else WB0 - C0 + math.sqrt(max(0.0, C0 * C0 - dx * dx))
+    def ponto(x, y, h):
+        hit = bvh.ray_cast((x, YC + y, 2.5), (0, 0, -1)); assert hit[0] is not None, (x, y)
+        return Vector((x, YC + y, hit[0].z + h - 0.002))
+    DS = [0.0, 0.065, 0.15, 0.26, 0.39, 0.54, 0.72, 0.89, 1.0]       # colunas do chanfro (fracao da largura)
+    NM = 24                                         # colunas do miolo
+    def colunas_lado(x, c=None):                    # do lado de fora ate a beira de dentro da borda
+        c = C(x) if c is None else c; wb = meia_base(x)
+        return [wb - c * f for f in DS] + [wb - c - TOPO * 0.55, wb - c - TOPO]
+    def miolo(w): return [-w + 2 * w * j / NM for j in range(NM + 1)]   # colunas do miolo, de -w a +w
     bm_c, bm_e = bmesh.new(), bmesh.new()
-    def quad(bm, ps): bm.faces.new([bm.verts.new(p) for p in ps])
-    linhas = []                                      # (s, colunas, pontos, desnivel da borda) de cada linha de cada pedaco
-    for perfil in pecas:
-        grade = []
-        for s, hs in perfil:
-            cs = colunas(s); pts, gap = [], []
-            for lado_, d in cs:
-                h, g = altura(s, hs, d); pts.append(ponto(s, lado_, d, h)); gap.append(g)
-            grade.append((cs, pts, gap))
-        linhas.append(grade)
-        for (ca, pa, ga), (cb, pb, gb) in zip(grade, grade[1:]):
-            for j in range(len(ca) - 1):
-                parede = all(D_BORDA[-1] - 1e-9 < c[1] < D0 + 1e-9 for c in (ca[j], ca[j + 1]))
-                escura = parede and max(ga[j], ga[j + 1], gb[j], gb[j + 1]) > 0.003
-                quad(bm_e if escura else bm_c, [pa[j], pa[j + 1], pb[j + 1], pb[j]])
-    nc = bm_c.faces[:]
-    # degraus de cada abertura: no miolo na cor do carro (de frente parecem um degrau claro), na parede escuros
-    degraus_c, degraus_e = [], []
-    for k in range(len(FENDAS)):
-        (ca, pa, _), (cb, pb, _) = linhas[k][-1], linhas[k + 1][0]
-        for j in range(len(ca) - 1):
-            if max((pa[i] - pb[i]).length for i in (j, j + 1)) < 1e-5: continue
-            na_parede = min(ca[j][1], ca[j + 1][1]) < D0 - 1e-9
-            (degraus_e if na_parede else degraus_c).append([pa[j], pa[j + 1], pb[j + 1], pb[j]])
-    for f in bm_c.faces: f.normal_update()
-    if sum(f.normal.z for f in bm_c.faces) < 0: bmesh.ops.reverse_faces(bm_c, faces=bm_c.faces[:])
+    def faixa(bm, linhas, fecha_z=True):            # liga linhas de pontos com quads
+        for a, b in zip(linhas, linhas[1:]):
+            for j in range(len(a) - 1):
+                f = bm.faces.new([bm.verts.new(a[j]), bm.verts.new(a[j + 1]), bm.verts.new(b[j + 1]), bm.verts.new(b[j])])
+    # nariz: linhas de x constante, da frente (base) ate o fim do nariz; altura pela distancia ate a beira
+    xs = [XF - (XF - X1) * f for f in (0, .015, .04, .075, .12, .175, .24, .31, .39, .47, .55, .63, .71, .79, .86, .92, .97, 1)]
+    nariz = []
+    for x in xs:
+        lado = colunas_lado(x, C(XF))
+        ys = [-y for y in lado] + miolo(lado[-1])[1:-1] + list(reversed(lado))
+        linha = []
+        for y in ys:
+            d = dentro(x, y); linha.append(ponto(x, y, H0 * ss(0.0, C(XF), d)))
+        nariz.append(linha)
+    faixa(bm_c, nariz)
+    # laminas
+    def lamina_h(k, x):                             # altura da lamina k em x
+        xf = X1 if k == 0 else TRAS[k - 1]; xr = TRAS[k]
+        t = (xf - x) / (xf - xr); h0, h1 = R(xf) - QUEDA, R(xr)
+        h = h0 + (h1 - h0) * t + 0.003 * math.sin(math.pi * t)
+        u = x - xr
+        if u < 0.012: h -= LABIO * (1 - u / 0.012) ** 2
+        return h
+    ts = (0.0, 0.03, 0.1, 0.2, 0.32, 0.45, 0.58, 0.7, 0.79, 0.86)
+    laminas = []
+    for k in range(N):
+        xf = X1 if k == 0 else TRAS[k - 1]; xr = TRAS[k]
+        xs_k = [xf - (xf - xr) * t for t in ts] + [xr + 0.012 * (1 - v) for v in (0.2, 0.4, 0.6, 0.8, 0.9, 1.0)]
+        grade = [[ponto(x, y, lamina_h(k, x)) for y in miolo(W_IN)] for x in xs_k]
+        faixa(bm_c, grade); laminas.append((xs_k, grade))
+    # bordas laterais (chanfro + topo) do fim do nariz ate o fim das aletas, e as paredes de dentro (os triangulos)
+    xs_lado = sorted({x for xs_k, _ in laminas for x in xs_k} | {X1}
+                     | {TRAS[-1] - (TRAS[-1] - X_FIM) * v / 8 for v in range(1, 9)}, reverse=True)
+    for s in (1, -1):
+        faixa(bm_c, [[ponto(x, s * y, R(x) * ss(0.0, C(x), meia_base(x) - y)) for y in colunas_lado(x)] for x in xs_lado])
+        for k, (xs_k, grade) in enumerate(laminas):          # parede: do fim da lamina ate a borda
+            j = NM if s == 1 else 0
+            faixa(bm_c, [[grade[i][j], ponto(x, s * W_IN, R(x))] for i, x in enumerate(xs_k)])
+        cauda = [x for x in xs_lado if x <= TRAS[-1] + 1e-9]   # atras da ultima lamina a parede desce ate o capo
+        faixa(bm_c, [[ponto(x, s * W_IN, 0.0), ponto(x, s * W_IN, R(x))] for x in cauda])
+    # aberturas (escuras, viradas para tras): do fim do nariz / de cada lamina ate a frente da seguinte (ou o capo)
+    n_lado = len(DS) + 1                            # no nariz, a coluna em -W_IN
+    for k in range(N):
+        cima = nariz[-1][n_lado:n_lado + NM + 1] if k == 0 else laminas[k - 1][1][-1]
+        faixa(bm_e, [cima, laminas[k][1][0]])
+    faixa(bm_e, [laminas[-1][1][-1], [ponto(TRAS[-1], y, 0.0) for y in miolo(W_IN)]])
+    # normais: em cima para cima, paredes de dentro para o meio, aberturas para tras; quinas vivas acima de 40 graus
+    bmesh.ops.remove_doubles(bm_c, verts=bm_c.verts[:], dist=1e-6)
+    for f in bm_c.faces:
+        f.normal_update(); c = f.calc_center_median()
+        if abs(f.normal.z) > 0.3: ruim = f.normal.z < 0
+        else: ruim = f.normal.y * (c.y - YC) > 0
+        if ruim: f.normal_flip()
+    bmesh.ops.remove_doubles(bm_e, verts=bm_e.verts[:], dist=1e-6)
     for f in bm_e.faces:
         f.normal_update()
-        c = f.calc_center_median()
-        if f.normal.y * c.y > 0: f.normal_flip()     # parede de dentro: olha para o meio do bloco
+        if f.normal.x > 0: f.normal_flip()
+    for bm in (bm_c, bm_e):
+        for e in bm.edges:
+            if len(e.link_faces) != 2 or e.calc_face_angle(0) > math.radians(40): e.smooth = False
     me = bpy.data.meshes.new('capo_ztune'); bm_c.to_mesh(me); bm_c.free(); juntar(corpo, me, True)
-    for lista, alvo, nome in ((degraus_c, corpo, 'capo_degraus'), (degraus_e, escuro, 'capo_aberturas')):
-        bm = bmesh.new()
-        for ps in lista: quad(bm, ps)
-        for f in bm.faces:
-            f.normal_update()
-            if f.normal.x < 0: f.normal_flip()
-        if lista: me = bpy.data.meshes.new(nome); bm.to_mesh(me); juntar(alvo, me, False)
-        bm.free()
-    me = bpy.data.meshes.new('capo_paredes'); bm_e.to_mesh(me); bm_e.free(); juntar(escuro, me, False)
-    print('capo: bloco de', X_TRAS, 'a', X_NARIZ, 'm, meia largura', round(meia(1.5), 3), ',', len(FENDAS), 'aberturas de', ALTO - BAIXO - 0.004, 'm')
+    me = bpy.data.meshes.new('capo_aberturas'); bm_e.to_mesh(me); bm_e.free(); juntar(escuro, me, True)
+    print('capo: bloco de', X_FIM, 'a', XF, 'm, laminas com', 2 * W_IN, 'm de largura,', N, 'aberturas viradas para tras')
 
 capo()
 
