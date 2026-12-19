@@ -5,15 +5,16 @@ import * as THREE from 'three';
 
 export const CORES={
   bayside:{nome:'Bayside Blue', amostra:'#2a5fbd', cor:0x245cb8, metalness:0.2, roughness:0.38, specularIntensity:0.5, clearcoat:0.9, clearcoatRoughness:0.08, sat:1}, // o azul do R34 GT-R (TV2)
+  prata:  {nome:'Z-Tune Silver', amostra:'#b4b8bc', cor:0x9ea3a8, metalness:0.45, roughness:0.34, specularIntensity:0.5, clearcoat:0.9, clearcoatRoughness:0.08, sat:0}, // o prata do Nismo Z-Tune
   preto:  {nome:'Preto',    amostra:'#0c0c0e', cor:0x040405, metalness:0,    roughness:0.45, specularIntensity:0.08, clearcoat:0.9, clearcoatRoughness:0.08, sat:0}, // o preto de antes, sem mudar nada
 };
 export const COR_PADRAO='bayside';
 const CHAVE='r34.cor';
 const NUM=['metalness','roughness','specularIntensity','clearcoat','clearcoatRoughness'];
 
-export function criarPintura(material,uniSat){
+export function criarPintura(material,uniSat,inicial){ // inicial: comeca nessa cor sem guardar (a previa ?ztune abre em prata)
   const guardada=(()=>{ try{ return localStorage.getItem(CHAVE); }catch(e){ return null; } })();
-  let atual=CORES[guardada]?guardada:COR_PADRAO, de=null, para=null, t=1;
+  let atual=CORES[inicial]?inicial:CORES[guardada]?guardada:COR_PADRAO, de=null, para=null, t=1;
   const corDe=new THREE.Color(), corPara=new THREE.Color();
   const foto=()=>{ const o={cor:material.color.clone(),sat:uniSat.value}; for(const k of NUM) o[k]=material[k]; return o; };
   const aplicar=p=>{ material.color.setHex(p.cor); for(const k of NUM) material[k]=p[k]; uniSat.value=p.sat; };

@@ -38,14 +38,16 @@ const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-1
 // carro
 // carro: o modelo de verdade (com a porcentagem no "carregando"); se falhar, o provisorio
 let carro3d;
-const sombraPronta=qs.has('provisorio')||qs.has('gerarSombra')?null:new THREE.TextureLoader().loadAsync('modelo/sombra.png').catch(()=>null); // baixa junto com o modelo
+// ?ztune: previa do R34 Nismo Z-Tune (o mesmo modelo modificado no Blender, ver ferramentas/ztune_r34.py)
+const ZTUNE=qs.has('ztune'), ARQ_MODELO=ZTUNE?'modelo/r34_ztune.glb':'modelo/r34.glb', ARQ_SOMBRA=ZTUNE?'modelo/sombra_ztune.png':'modelo/sombra.png';
+const sombraPronta=qs.has('provisorio')||qs.has('gerarSombra')?null:new THREE.TextureLoader().loadAsync(ARQ_SOMBRA).catch(()=>null); // baixa junto com o modelo
 if(qs.has('provisorio')) carro3d=criarCarroProvisorio();
-else try{ carro3d=await carregarR34('modelo/r34.glb',f=>Lant.progresso(0.15+0.7*f)); }
+else try{ carro3d=await carregarR34(ARQ_MODELO,f=>Lant.progresso(0.15+0.7*f)); }
 catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3d=criarCarroProvisorio(); }
 { // sombra de contato com o formato do carro: vem pronta em modelo/sombra.png (?gerarSombra refaz e baixa o arquivo)
   let tex=sombraPronta&&carro3d.credito?await sombraPronta:null;
   if(!tex){ tex=gerarSombra(renderer,carro3d);
-    if(qs.has('gerarSombra')){ const a=document.createElement('a'); a.href=window.__sombraPNG=sombraPNG(tex); a.download='sombra.png'; a.click(); } }
+    if(qs.has('gerarSombra')){ const a=document.createElement('a'); a.href=window.__sombraPNG=sombraPNG(tex); a.download=ARQ_SOMBRA.split('/').pop(); a.click(); } }
   sombraDeContato(carro3d,tex); }
 // partes brilhantes do carro (pintura, vidros, rodas, cromados): refletem o proprio ambiente, fotografado mais abaixo
 const RUG_LUZ=0.4; // as luzes da cena no verniz e no vidro: brilho largo e suave (ver luzLarga)
@@ -56,6 +58,7 @@ carro3d.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.mate
 marcarPintura(carro3d.M.pintura); // a pintura pode ter cor no site preto e branco (js/pintura.js)
 const brilhoReflexo=k=>{ for(const m of reflexoCarro) m.envMapIntensity=m.userData.envBase*k; };
 cena.add(carro3d.raiz); Lant.progresso(0.86);
+if(ZTUNE) document.querySelector('.marca span').textContent='· R34 Nismo Z-Tune';
 if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
   ?'<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'
   :'carro provisório'; 
@@ -128,7 +131,7 @@ const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.8,0.55,0.86); compo
 composer.addPass(new OutputPass());
 const trat=new ShaderPass(TratamentoShader); composer.addPass(trat);
 trat.uniforms.tMascara.value=alvoCena.texture; // onde a pintura esta (alfa da imagem da cena, antes do bloom)
-const pintura=criarPintura(carro3d.M.pintura,trat.uniforms.uCorPintura); painelCores(pintura);
+const pintura=criarPintura(carro3d.M.pintura,trat.uniforms.uCorPintura,ZTUNE?'prata':null); painelCores(pintura);
 
 function redimensionar(){
   // Tela (js/tela.js): tamanho do app; com o celular deitado ele continua em pe
@@ -249,17 +252,17 @@ function quadro(agora){
 // Fisica + som com relogio proprio, fora do desenho: andam a cada quadro, na hora de cada tecla/toque e por um timer
 // (a cada ~10 ms se o quadro atrasar). Antes so andavam quando a tela terminava um quadro: num computador que desenha
 // devagar (tela grande), cada tecla esperava o desenho para o som responder.
-function fisica(){
-  const agora=performance.now(), dt=Math.min(0.05,(agora-tFis)/1000); tFis=agora;
-  if(window.__parado) return;
+function fisica(dtFixo){ // dtFixo: so nos testes (__pular avanca o tempo em passos fixos)
+  const agora=performance.now(), dt=dtFixo!=null?dtFixo:Math.min(0.05,(agora-tFis)/1000); tFis=agora;
+  if(window.__parado&&dtFixo==null) return;
   cambio();
   const sub=Math.max(1,Math.ceil(dt*240)); for(let i=0;i<sub;i++) carro.passo(dt/sub,ent);
   som.quadro(carro,relogio); diag.f++;
 }
 setInterval(()=>{ if(performance.now()-tFis>8) fisica(); },5);
-function atualizar(dt){
+function atualizar(dt,fixo){
   relogio+=dt;
-  fisica();
+  fisica(fixo?dt:undefined);
   const v=carro.v; travel+=v*dt;
   const a=(v-vAnt)/Math.max(dt,1e-3); vAnt=v; acelS+=(a-acelS)*Math.min(1,dt*6);
   if(carro.ligado&&tPegou<0) tPegou=relogio;
@@ -381,7 +384,7 @@ try{ renderer.setRenderTarget(alvoCena); const compilando=renderer.compileAsync(
 Lant.progresso(0.95); composer.render(0); Lant.progresso(1);
 Lant.pronto.then(()=>{ if(estado==='carregando') estado='espera'; });
 requestAnimationFrame(quadro);
-window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
+window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo,true); }; // testes: avanca o tempo sem desenhar
 window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao}; window.__reflexoCarro=reflexoCarro; window.__renderer=renderer; window.__reflexo=c=>{ reflexoDoAmbiente({...REFLEXO,...c}); }; window.__pintura=pintura; window.__corTeste=(id,c)=>{ Object.assign(CORES[id],c); pintura.escolher(id,true); };
 // ?diag no endereco: mostra quadros/s, atualizacoes de som/s e o atraso da saida de audio deste aparelho
 if(/[?&]diag\b/.test(location.search)){ const d=document.createElement('div');

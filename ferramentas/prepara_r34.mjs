@@ -2,14 +2,14 @@
 // nomes das pecas pelo material, malha comprimida (meshopt) e texturas em WebP.
 // O arquivo do Sketchfab vem com Z para cima e a frente em -Y (a raiz tem uma matriz que so gira); aqui os vertices sao
 // convertidos direto e todas as transformacoes dos nos viram identidade.
-// Uso: node prepara_r34.mjs entrada.glb saida.glb
+// Uso: node prepara_r34.mjs entrada.glb saida.glb [--cru]   (--cru: sem comprimir, para abrir no Blender; ver ztune_r34.py)
 import { NodeIO } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { dedup, prune, weld, meshopt, textureCompress, getBounds } from '@gltf-transform/functions';
 import { MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
-const [,, ENT, SAI] = process.argv;
+const [,, ENT, SAI, OPC] = process.argv, CRU = OPC === '--cru';
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
 const doc = await io.read(ENT);
 const raiz = doc.getRoot(), cena = raiz.listScenes()[0];
@@ -39,9 +39,9 @@ for (const n of nosMalha) {
 for (const n of nosMalha) { for (const pai of n.listParents()) if (pai.propertyType==='Node') pai.removeChild(n); cena.addChild(n); }
 for (const n of raiz.listNodes()) if (!n.getMesh()) n.dispose();
 
-await doc.transform(dedup(), weld(), prune(),
+await doc.transform(dedup(), weld(), prune(), ...(CRU ? [] : [
   textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [1024,1024], quality: 88 }),
-  meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+  meshopt({ encoder: MeshoptEncoder, level: 'medium' })]));
 const b=getBounds(cena); console.log('caixa final (m) min',b.min.map(x=>x.toFixed(3)).join(' '),'max',b.max.map(x=>x.toFixed(3)).join(' '));
 console.log('raio da roda (m)',(raioU*S).toFixed(3),'| pecas:',cena.listChildren().map(n=>n.getName()).join(', '));
 await io.write(SAI, doc);
