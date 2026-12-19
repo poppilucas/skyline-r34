@@ -211,6 +211,16 @@ export function luzLarga(material,rug){
       #endif`); };
   chaveDoPrograma(material,'ll'+r);
 }
+// A pintura grava alfa 0 na imagem da cena (o resto e opaco, alfa 1). Nevoa, neve e farois desenhados por cima
+// sobem o alfa de novo, entao a marca enfraquece onde algo cobre o carro. O tratamento final le essa marca
+// para deixar a cor da pintura passar no site preto e branco (js/pintura.js).
+export function marcarPintura(material){
+  if(material.userData.marcaPintura) return; material.userData.marcaPintura=true;
+  const antes=material.onBeforeCompile;
+  material.onBeforeCompile=(sh,rd)=>{ if(antes) antes(sh,rd);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <dithering_fragment>','#include <dithering_fragment>\n  gl_FragColor.a=0.0;'); };
+  chaveDoPrograma(material,'mp');
+}
 // sombra de contato: olha o carro de baixo para cima e marca o quao perto do chao cada parte esta (pneus = escuro total,
 // assoalho = escuro, laterais altas = nada); depois borra em duas larguras (contato + sombra aberta da luz da nevoa).
 // O resultado do R34 vem pronto em modelo/sombra.png (calcular na hora trava a placa de video ate ler a imagem de volta);

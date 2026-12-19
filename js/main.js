@@ -8,7 +8,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
-import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG, luzLarga } from './carro3d.js';
+import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG, luzLarga, marcarPintura } from './carro3d.js';
+import { CORES, criarPintura, painelCores } from './pintura.js';
 import { Som } from './som.js';
 /* global Carro, RB26_PARTIDA */
 
@@ -52,6 +53,7 @@ const reflexoCarro=[];
 carro3d.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
   if(!m.isMeshStandardMaterial||m.roughness>0.5||reflexoCarro.includes(m)) continue;
   m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); luzLarga(m,RUG_LUZ); } });
+marcarPintura(carro3d.M.pintura); // a pintura pode ter cor no site preto e branco (js/pintura.js)
 const brilhoReflexo=k=>{ for(const m of reflexoCarro) m.envMapIntensity=m.userData.envBase*k; };
 cena.add(carro3d.raiz); Lant.progresso(0.86);
 if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
@@ -125,6 +127,8 @@ limite.uniforms.tDiffuse.value=alvoCena.texture; composer.addPass(limite);
 const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.8,0.55,0.86); composer.addPass(bloom);
 composer.addPass(new OutputPass());
 const trat=new ShaderPass(TratamentoShader); composer.addPass(trat);
+trat.uniforms.tMascara.value=alvoCena.texture; // onde a pintura esta (alfa da imagem da cena, antes do bloom)
+const pintura=criarPintura(carro3d.M.pintura,trat.uniforms.uCorPintura); painelCores(pintura);
 
 function redimensionar(){
   // Tela (js/tela.js): tamanho do app; com o celular deitado ele continua em pe
@@ -308,7 +312,7 @@ function atualizar(dt){
   // mundo andando
   chao.atualizar(travel,v);
   neve.uni.uTempo.value=relogio; neve.uni.uTravel.value=travel; neve.uni.uVel.value=Math.min(1,v/70); neve.uni.uRastro.value=Math.min(6,v*0.05);
-  trat.uniforms.uTempo.value=relogio;
+  trat.uniforms.uTempo.value=relogio; pintura.passo(dt);
 
   // chegada: tudo escuro ate o motor pegar; os farois acendem e o ambiente vai aparecendo enquanto a camera da a volta
   const revela=tp<0?0:ease((tp-1.5)/4.2), amb=0.03+0.97*revela;
@@ -358,10 +362,13 @@ function atualizar(dt){
 atualizar(0);
 // compila os shaders para a imagem da cena (alvoCena), que e onde a cena e desenhada: compilar para a tela gera outra
 // versao de cada shader (com tom e cor de saida), que nao seria usada, e a de verdade ainda teria de ser compilada no 1o quadro
+// brilhos somados (feixes, neve, halos das lanternas) nao mexem no alfa da imagem da cena: o alfa marca a pintura (marcarPintura)
+cena.traverse(o=>{ for(const m of [].concat(o.material||[])) if(m.blending===THREE.AdditiveBlending){
+  m.blending=THREE.CustomBlending; m.blendSrc=THREE.SrcAlphaFactor; m.blendDst=THREE.OneFactor; m.blendSrcAlpha=THREE.ZeroFactor; m.blendDstAlpha=THREE.OneFactor; } });
 try{ renderer.setRenderTarget(alvoCena); const compilando=renderer.compileAsync(cena,camera); renderer.setRenderTarget(null); await compilando; }catch(e){ console.warn(e); }
 Lant.progresso(0.95); composer.render(0); Lant.progresso(1);
 Lant.pronto.then(()=>{ if(estado==='carregando') estado='espera'; });
 requestAnimationFrame(quadro);
 window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
-window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao}; window.__reflexoCarro=reflexoCarro; window.__renderer=renderer; window.__reflexo=c=>{ reflexoDoAmbiente({...REFLEXO,...c}); };
+window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao}; window.__reflexoCarro=reflexoCarro; window.__renderer=renderer; window.__reflexo=c=>{ reflexoDoAmbiente({...REFLEXO,...c}); }; window.__pintura=pintura; window.__corTeste=(id,c)=>{ Object.assign(CORES[id],c); pintura.escolher(id,true); };
 window.__estado=()=>({estado,tp:tPegou<0?-1:+(relogio-tPegou).toFixed(2),v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});
