@@ -4,10 +4,10 @@
 import * as THREE from 'three';
 
 export const CORES={
-  skyblue:{nome:'Sky Blue', amostra:'#8ccaec', cor:0x8cc8ea, metalness:0.22, roughness:0.4, specularIntensity:0.45, clearcoat:0.9, clearcoatRoughness:0.08, sat:1},
+  bayside:{nome:'Bayside Blue', amostra:'#2a5fbd', cor:0x245cb8, metalness:0.2, roughness:0.38, specularIntensity:0.5, clearcoat:0.9, clearcoatRoughness:0.08, sat:1}, // o azul do R34 GT-R (TV2)
   preto:  {nome:'Preto',    amostra:'#0c0c0e', cor:0x040405, metalness:0,    roughness:0.45, specularIntensity:0.08, clearcoat:0.9, clearcoatRoughness:0.08, sat:0}, // o preto de antes, sem mudar nada
 };
-export const COR_PADRAO='skyblue';
+export const COR_PADRAO='bayside';
 const CHAVE='r34.cor';
 const NUM=['metalness','roughness','specularIntensity','clearcoat','clearcoatRoughness'];
 

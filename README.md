@@ -11,7 +11,7 @@ Site interativo de fã do Nissan Skyline GT-R R34.
 
 - **Câmbio manual:** em ponto morto (N) o motor só gira solto; para andar, suba para a 1ª. Parado sem acelerar, volta sozinho da 2ª pra cima para a 1ª. Segurando no corte de giro, aparece o lembrete para subir a marcha.
 - **Computador:** ↑ ou espaço acelera, ↓ freia, → / ← (ou E / Q) sobe e reduz marcha. Arraste para girar a câmera (volta inteira); rodinha do mouse ou pinça do trackpad para zoom.
-- **Cor do carro:** botão **Cor** no topo, à direita. Abre os presets de pintura: **Sky Blue** (o padrão) e **Preto**. A troca é na hora, com uma passagem suave, e o site lembra a última escolha. O site continua em preto e branco; só a pintura mostra a cor (como as lanternas mostram o vermelho).
+- **Cor do carro:** botão **Cor** no topo, à direita. Abre os presets de pintura: **Bayside Blue** (o azul do R34 GT-R, padrão) e **Preto**. A troca é na hora, com uma passagem suave, e o site lembra a última escolha. O site continua em preto e branco; só a pintura mostra a cor (como as lanternas mostram o vermelho).
 - **Celular:** sempre na vertical; se o celular deitar, o site gira junto e continua em pé (`js/tela.js`, porque o Safari não deixa travar a orientação). Setas de marcha ▲ ▼ à esquerda (com a marcha no meio); *Frear* e *Acelerar* retangulares à direita, como pedais. Arraste com um dedo para girar a câmera, pinça com dois dedos para zoom.
 
 ## O que tem aqui
