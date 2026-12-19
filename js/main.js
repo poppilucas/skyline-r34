@@ -144,6 +144,7 @@ addEventListener('resize',redimensionar); redimensionar();
 
 // ---------- fisica + som ----------
 const carro=new Carro(), ent={acel:0,freio:0}; window.carro=carro; window.ent=ent;
+let tFis=performance.now(); const diag={q:0,f:0}; // relogio da fisica (ver fisica()) e contadores do ?diag
 Object.assign(carro,{lenta:1160, amostraPartida:{pegou:RB26_PARTIDA.pegou,rpmPega:700}, estrondo:{pico:2400,subida:0.22,carga:1.0,tau:0.35,dur:1.3}, espRpmMin:5000, espAssovioMin:0.5, perfil:RB26}); // espirro so com o assovio da turbina soando (~5800 rpm pra cima)
 const som=new Som(); try{ som.preparar(); }catch(e){ console.error(e); } // o som ja fica montado (pausado) antes do clique em Ligar o motor
 function cambio(){ // cambio manual (setas). Em ponto morto o motor so gira solto: acelerar nao engata marcha.
@@ -158,7 +159,7 @@ function cambio(){ // cambio manual (setas). Em ponto morto o motor so gira solt
 }
 let noCorte=0, emN=0, lembrouN=false;
 function trocarMarcha(d){ if(!carro.ligado||estado!=='ligado') return false;
-  const antes=carro.marcha; d>0?carro.subir():carro.reduzir(); const mudou=carro.marcha!==antes;
+  const antes=carro.marcha; fisica(); d>0?carro.subir():carro.reduzir(); const mudou=carro.marcha!==antes; fisica(); // troca soa na hora
   if(mudou&&navigator.vibrate) navigator.vibrate(8); return mudou; }
 
 // ---------- entrada ----------
@@ -166,11 +167,11 @@ const teclas={KeyW:'acel',ArrowUp:'acel',Space:'acel',KeyS:'freio',ArrowDown:'fr
 addEventListener('keydown',e=>{
   if(teclasMarcha[e.code]){ e.preventDefault(); if(!e.repeat) trocarMarcha(teclasMarcha[e.code]); return; }
   if(estado==='espera'&&(teclas[e.code]||e.code==='Enter')){ e.preventDefault(); ligar(); return; }
-  if(teclas[e.code]){ e.preventDefault(); if(estado!=='carregando') ent[teclas[e.code]]=1; } });
-addEventListener('keyup',e=>{ if(teclas[e.code]) ent[teclas[e.code]]=0; });
+  if(teclas[e.code]){ e.preventDefault(); if(estado!=='carregando'&&!ent[teclas[e.code]]){ ent[teclas[e.code]]=1; fisica(); } } }); // o som responde na hora da tecla
+addEventListener('keyup',e=>{ if(teclas[e.code]&&ent[teclas[e.code]]){ ent[teclas[e.code]]=0; fisica(); } });
 function segurar(id,campo){ const b=$(id);
-  b.addEventListener('pointerdown',e=>{ e.preventDefault(); b.setPointerCapture(e.pointerId); ent[campo]=1; b.classList.add('ativo'); });
-  const solta=()=>{ ent[campo]=0; b.classList.remove('ativo'); };
+  b.addEventListener('pointerdown',e=>{ e.preventDefault(); b.setPointerCapture(e.pointerId); ent[campo]=1; fisica(); b.classList.add('ativo'); });
+  const solta=()=>{ if(ent[campo]){ ent[campo]=0; fisica(); } b.classList.remove('ativo'); };
   b.addEventListener('pointerup',solta); b.addEventListener('pointercancel',solta); b.addEventListener('lostpointercapture',solta); }
 segurar('bAcel','acel'); segurar('bFreio','freio');
 for(const [id,d] of [['bSobe',1],['bReduz',-1]]){ const b=$(id); // setas do cambio: um toque, uma marcha
@@ -235,6 +236,7 @@ const easeIO=x=>x<=0?0:x>=1?1:x<0.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
 
 let somaDt=0, nDt=0, nQuadro=0;
 function quadro(agora){
+  diag.q++;
   const dt=Math.min(0.05,(agora-antes)/1000); antes=agora;
   somaDt+=dt; nDt++; if(somaDt>2.5){ // resolucao adaptativa: se o aparelho nao segura ~45 qps, desenha com menos pixels
     if(somaDt/nDt>1/42&&PR>0.7&&!document.hidden){ PR=Math.max(0.7,PR-0.2); renderer.setPixelRatio(PR); composer.setPixelRatio(PR); redimensionar(); }
@@ -244,12 +246,20 @@ function quadro(agora){
   if(!coberto||nQuadro++%30===0) composer.render(dt);
   requestAnimationFrame(quadro);
 }
-function atualizar(dt){
-  relogio+=dt;
-  // fisica
+// Fisica + som com relogio proprio, fora do desenho: andam a cada quadro, na hora de cada tecla/toque e por um timer
+// (a cada ~10 ms se o quadro atrasar). Antes so andavam quando a tela terminava um quadro: num computador que desenha
+// devagar (tela grande), cada tecla esperava o desenho para o som responder.
+function fisica(){
+  const agora=performance.now(), dt=Math.min(0.05,(agora-tFis)/1000); tFis=agora;
+  if(window.__parado) return;
   cambio();
   const sub=Math.max(1,Math.ceil(dt*240)); for(let i=0;i<sub;i++) carro.passo(dt/sub,ent);
-  som.quadro(carro,relogio);
+  som.quadro(carro,relogio); diag.f++;
+}
+setInterval(()=>{ if(performance.now()-tFis>8) fisica(); },5);
+function atualizar(dt){
+  relogio+=dt;
+  fisica();
   const v=carro.v; travel+=v*dt;
   const a=(v-vAnt)/Math.max(dt,1e-3); vAnt=v; acelS+=(a-acelS)*Math.min(1,dt*6);
   if(carro.ligado&&tPegou<0) tPegou=relogio;
@@ -373,4 +383,10 @@ Lant.pronto.then(()=>{ if(estado==='carregando') estado='espera'; });
 requestAnimationFrame(quadro);
 window.__pular=(seg,passo=1/60)=>{ for(let t=0;t<seg;t+=passo) atualizar(passo); }; // testes: avanca o tempo sem desenhar
 window.__camera=camera; window.__render=()=>composer.render(0); window.__carro3d=carro3d; window.__orb=orb; window.__THREE=THREE; window.__cena=cena; window.__partes={feixes,nevoa,poeira,neve,spots,ventoRas,chao}; window.__reflexoCarro=reflexoCarro; window.__renderer=renderer; window.__reflexo=c=>{ reflexoDoAmbiente({...REFLEXO,...c}); }; window.__pintura=pintura; window.__corTeste=(id,c)=>{ Object.assign(CORES[id],c); pintura.escolher(id,true); };
+// ?diag no endereco: mostra quadros/s, atualizacoes de som/s e o atraso da saida de audio deste aparelho
+if(/[?&]diag\b/.test(location.search)){ const d=document.createElement('div');
+  d.style.cssText='position:fixed;left:8px;top:40%;z-index:9;font:11px/1.5 ui-monospace,Menlo,monospace;color:#bfe;background:rgba(0,0,0,.65);padding:6px 9px;white-space:pre;pointer-events:none';
+  document.body.appendChild(d);
+  setInterval(()=>{ const c=som.ctx, ms=x=>x==null||isNaN(x)?'?':Math.round(x*1000);
+    d.textContent=`quadros/s ${diag.q}\nsom/s ${diag.f}\nsaida de audio ${c?ms(c.baseLatency)+' + '+ms(c.outputLatency)+' ms':'-'}\n${c?c.sampleRate+' Hz · '+c.state:''}\nresolucao ${PR.toFixed(2)}`; diag.q=0; diag.f=0; },1000); }
 window.__estado=()=>({estado,tp:tPegou<0?-1:+(relogio-tPegou).toFixed(2),v:carro.v*3.6,rpm:carro.rpm,marcha:carro.marcha,farol,travel});
