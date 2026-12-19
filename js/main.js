@@ -145,7 +145,7 @@ addEventListener('resize',redimensionar); redimensionar();
 // ---------- fisica + som ----------
 const carro=new Carro(), ent={acel:0,freio:0}; window.carro=carro; window.ent=ent;
 Object.assign(carro,{lenta:1160, amostraPartida:{pegou:RB26_PARTIDA.pegou,rpmPega:700}, estrondo:{pico:2400,subida:0.22,carga:1.0,tau:0.35,dur:1.3}, espRpmMin:5000, espAssovioMin:0.5, perfil:RB26}); // espirro so com o assovio da turbina soando (~5800 rpm pra cima)
-const som=new Som();
+const som=new Som(); try{ som.preparar(); }catch(e){ console.error(e); } // o som ja fica montado (pausado) antes do clique em Ligar o motor
 function cambio(){ // cambio manual (setas). Em ponto morto o motor so gira solto: acelerar nao engata marcha.
   // Ajudas: parado sem acelerar, volta da 2a pra cima para a 1a; lembretes no corte de giro e (uma vez) acelerando parado em N
   if(!carro.ligado||carro.troca>0) return;
@@ -214,7 +214,7 @@ async function ligar(){
   if(estado!=='espera') return; estado='partida';
   Lant.partida();
   try{ await som.iniciar(); }catch(e){ console.error(e); }
-  carro.ligar(); tLigou=relogio;
+  carro.ligar(); tLigou=relogio; som.enviar(carro); // o arranque sai na hora, sem esperar o proximo quadro
 }
 $('ligar').addEventListener('click',e=>{ e.stopPropagation(); ligar(); });
 $('entrada').addEventListener('click',()=>{ if(estado==='espera') ligar(); }); // tocar em qualquer lugar tambem liga (click: no celular o som so libera com toque completo)
@@ -240,7 +240,7 @@ function quadro(agora){
     if(somaDt/nDt>1/42&&PR>0.7&&!document.hidden){ PR=Math.max(0.7,PR-0.2); renderer.setPixelRatio(PR); composer.setPixelRatio(PR); redimensionar(); }
     somaDt=0; nDt=0; }
   if(!window.__parado) atualizar(dt);
-  const coberto=estado==='carregando'||estado==='espera'; // a entrada cobre a cena: desenha so de vez em quando
+  const coberto=estado==='carregando'||estado==='espera'||estado==='partida'; // a entrada cobre a cena (ate o motor pegar): desenha so de vez em quando
   if(!coberto||nQuadro++%30===0) composer.render(dt);
   requestAnimationFrame(quadro);
 }

@@ -15,20 +15,32 @@ function codigoWorklet(){
 }
 
 export class Som{
-  constructor(){ this.ctx=null; this.no=null; this.mudo=false; this.mestre=null; this.vento=null; this.ventoF=null; this.ventoLp=null; }
-  async iniciar(){
-    if(this.ctx){ if(this.ctx.state!=='running') await this.ctx.resume(); return; }
+  constructor(){ this.ctx=null; this.no=null; this.mudo=false; this.mestre=null; this.vento=null; this.ventoF=null; this.ventoLp=null; this.pronto=null; this.liberado=false; }
+  // Monta tudo antes do clique, enquanto a pagina carrega: o contexto de audio nasce pausado (o navegador so deixa tocar
+  // depois de um gesto). Antes isso tudo era feito no clique, e no computador o som da partida chegava atrasado.
+  preparar(){
+    if(this.pronto) return this.pronto;
     try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){} // iPhone: toca mesmo no modo silencioso
     const ctx=this.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
-    await ctx.audioWorklet.addModule(codigoWorklet());
-    this.no=new AudioWorkletNode(ctx,'rb26',{outputChannelCount:[2]});
-    this.mestre=new GainNode(ctx,{gain:this.mudo?0:1});
-    const vol=new GainNode(ctx,{gain:0.7}), seco=new GainNode(ctx), molhado=new GainNode(ctx), conv=ctx.createConvolver(); conv.normalize=false;
-    const op=RB26_ESTEREO.natural, [L,R]=irEstereo(ctx.sampleRate,op), b=ctx.createBuffer(2,L.length,ctx.sampleRate);
-    b.getChannelData(0).set(L); b.getChannelData(1).set(R); conv.buffer=b; seco.gain.value=op.seco; molhado.gain.value=op.molhado;
-    this.no.connect(seco).connect(vol); this.no.connect(conv).connect(molhado).connect(vol); vol.connect(this.mestre).connect(ctx.destination);
-    this.criarVento();
-    await ctx.resume();
+    if(ctx.state==='running') ctx.suspend(); // se o navegador ja deixar tocar, segura em silencio ate o clique
+    this.pronto=(async()=>{
+      await ctx.audioWorklet.addModule(codigoWorklet());
+      const no=new AudioWorkletNode(ctx,'rb26',{outputChannelCount:[2]});
+      this.mestre=new GainNode(ctx,{gain:this.mudo?0:1});
+      const vol=new GainNode(ctx,{gain:0.7}), seco=new GainNode(ctx), molhado=new GainNode(ctx), conv=ctx.createConvolver(); conv.normalize=false;
+      const op=RB26_ESTEREO.natural, [L,R]=irEstereo(ctx.sampleRate,op), b=ctx.createBuffer(2,L.length,ctx.sampleRate);
+      b.getChannelData(0).set(L); b.getChannelData(1).set(R); conv.buffer=b; seco.gain.value=op.seco; molhado.gain.value=op.molhado;
+      no.connect(seco).connect(vol); no.connect(conv).connect(molhado).connect(vol); vol.connect(this.mestre).connect(ctx.destination);
+      this.criarVento(); this.no=no;
+    })();
+    this.pronto.catch(e=>console.error(e));
+    return this.pronto;
+  }
+  // no clique: so da o play (dentro do gesto) e espera o audio comecar a sair
+  async iniciar(){
+    this.preparar(); this.liberado=true;
+    const tocar=this.ctx.resume();
+    await this.pronto; await tocar;
   }
   criarVento(){ // vento: ruido rosa em estereo, grave e baixinho (antes chiava por cima da marcha lenta); sobe um pouco com a velocidade
     const ctx=this.ctx, n=ctx.sampleRate*6, buf=ctx.createBuffer(2,n,ctx.sampleRate);
@@ -42,15 +54,18 @@ export class Som{
     src.connect(this.ventoF).connect(lp).connect(this.vento).connect(this.mestre); src.start();
     const t=ctx.currentTime; this.vento.gain.setValueAtTime(0,t); this.vento.gain.linearRampToValueAtTime(0.05,t+2.5);
   }
-  quadro(carro,tempo){ // chamado a cada quadro
-    if(!this.no){ carro.eventos.length=0; return; }
+  enviar(carro){ // estado do motor e eventos (partida, espirro) para o som; tambem chamado direto na partida, sem esperar o quadro
+    if(!this.no||!this.liberado){ if(carro.eventos.length>20) carro.eventos.length=0; return; } // antes do clique o som esta pausado: nao acumula mensagens
     this.no.port.postMessage({set:carro.som()});
     while(carro.eventos.length) this.no.port.postMessage(carro.eventos.shift());
+  }
+  quadro(carro,tempo){ // chamado a cada quadro
+    this.enviar(carro); if(!this.no||!this.liberado) return;
     if(this.ventoF){ const v=carro.v*3.6, t=this.ctx.currentTime; // o vento sobe com a velocidade e "respira"
       this.ventoF.frequency.setTargetAtTime(260+35*Math.sin(tempo*0.37)+25*Math.sin(tempo*0.91)+v*1.2,t,0.3);
       this.ventoLp.frequency.setTargetAtTime(750+v*1.6,t,0.3);
       this.vento.gain.setTargetAtTime(0.05+0.015*Math.sin(tempo*0.23)+Math.min(0.2,v/1000),t,0.4); }
   }
   alternarMudo(){ this.mudo=!this.mudo; if(this.mestre) this.mestre.gain.setTargetAtTime(this.mudo?0:1,this.ctx.currentTime,0.05); return this.mudo; }
-  pausar(p){ if(this.ctx) p?this.ctx.suspend():this.ctx.resume(); }
+  pausar(p){ if(this.ctx&&this.liberado) p?this.ctx.suspend():this.ctx.resume(); } // antes do clique continua pausado
 }
