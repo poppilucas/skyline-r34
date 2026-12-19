@@ -24,6 +24,7 @@ export function criarPintura(material,uniSat,inicial){ // inicial: comeca nessa 
     escolher(id,instantaneo=false){ if(!CORES[id]) return; atual=id; try{ localStorage.setItem(CHAVE,id); }catch(e){}
       if(instantaneo){ aplicar(CORES[id]); t=1; return; }
       de=foto(); para=CORES[id]; corDe.copy(de.cor); corPara.setHex(para.cor); t=0; },
+    trocarMaterial(m){ material=m; aplicar(t<1&&para?para:CORES[atual]); t=1; }, // outra versao do carro: a mesma cor no material novo
     // troca suave (meio segundo), chamado a cada quadro
     passo(dt){ if(t>=1) return; t=Math.min(1,t+dt/0.55); const k=t*t*(3-2*t);
       material.color.copy(corDe).lerp(corPara,k); for(const n of NUM) material[n]=de[n]+(para[n]-de[n])*k; uniSat.value=de.sat+(para.sat-de.sat)*k; },

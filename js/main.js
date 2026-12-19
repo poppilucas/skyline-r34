@@ -38,8 +38,15 @@ const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-1
 // carro
 // carro: o modelo de verdade (com a porcentagem no "carregando"); se falhar, o provisorio
 let carro3d;
-// ?ztune: previa do R34 Nismo Z-Tune (o mesmo modelo modificado no Blender, ver ferramentas/ztune_r34.py)
-const ZTUNE=qs.has('ztune'), ARQ_MODELO=ZTUNE?'modelo/r34_ztune.glb':'modelo/r34.glb', ARQ_SOMBRA=ZTUNE?'modelo/sombra_ztune.png':'modelo/sombra.png';
+// versoes do carro (o nome no topo abre a lista): o R34 GT-R e o Nismo Z-Tune (o mesmo modelo modificado no Blender,
+// ver ferramentas/ztune_r34.py). O site lembra a escolha; ?ztune ou ?gtr no endereco escolhem sem guardar.
+const MODELOS={
+  gtr:  {nome:'R34 GT-R',     titulo:'R34 Nismo',         glb:'modelo/r34.glb',       sombra:'modelo/sombra.png'},
+  ztune:{nome:'Nismo Z-Tune', titulo:'R34 Nismo Z-Tune',  glb:'modelo/r34_ztune.glb', sombra:'modelo/sombra_ztune.png'},
+};
+const CHAVE_MODELO='r34.modelo';
+let modeloAtual=qs.has('ztune')?'ztune':qs.has('gtr')?'gtr':(()=>{ try{ const m=localStorage.getItem(CHAVE_MODELO); return MODELOS[m]?m:'gtr'; }catch(e){ return 'gtr'; } })();
+const ARQ_MODELO=MODELOS[modeloAtual].glb, ARQ_SOMBRA=MODELOS[modeloAtual].sombra;
 const sombraPronta=qs.has('provisorio')||qs.has('gerarSombra')?null:new THREE.TextureLoader().loadAsync(ARQ_SOMBRA).catch(()=>null); // baixa junto com o modelo
 if(qs.has('provisorio')) carro3d=criarCarroProvisorio();
 else try{ carro3d=await carregarR34(ARQ_MODELO,f=>Lant.progresso(0.15+0.7*f)); }
@@ -51,14 +58,16 @@ catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3
   sombraDeContato(carro3d,tex); }
 // partes brilhantes do carro (pintura, vidros, rodas, cromados): refletem o proprio ambiente, fotografado mais abaixo
 const RUG_LUZ=0.4; // as luzes da cena no verniz e no vidro: brilho largo e suave (ver luzLarga)
-const reflexoCarro=[];
-carro3d.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
+const reflexoCarro=[]; let envCarro=null, ganhoReflexo=1; // o reflexo fotografado (para o carro que entrar depois, na troca de versao)
+function prepararReflexo(c){ c.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
   if(!m.isMeshStandardMaterial||m.roughness>0.5||reflexoCarro.includes(m)) continue;
-  m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); luzLarga(m,RUG_LUZ); } });
+  m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); luzLarga(m,RUG_LUZ);
+  if(envCarro){ m.envMap=envCarro; m.userData.envBase=m.userData.envOrig*ganhoReflexo; m.needsUpdate=true; } } }); }
+prepararReflexo(carro3d);
 marcarPintura(carro3d.M.pintura); // a pintura pode ter cor no site preto e branco (js/pintura.js)
 const brilhoReflexo=k=>{ for(const m of reflexoCarro) m.envMapIntensity=m.userData.envBase*k; };
 cena.add(carro3d.raiz); Lant.progresso(0.86);
-if(ZTUNE) document.querySelector('.marca span').textContent='· R34 Nismo Z-Tune';
+$('versao').textContent=MODELOS[modeloAtual].titulo;
 if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
   ?'<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'
   :'carro provisório'; 
@@ -112,6 +121,7 @@ function reflexoDoAmbiente(cfg=REFLEXO){
   cena.fog.color.copy(antes.cor); cena.fog.density=antes.dens; uniFarol.uLuz.value=antes.luz;
   hemi.intensity=antes.hemi; contraLuz.intensity=antes.contra; lateral.intensity=antes.lat; ceu.position.copy(antes.ceu); spots.forEach((s,k)=>s.intensity=antes.spots[k]);
   const pm=new THREE.PMREMGenerator(renderer), env=pm.fromCubemap(rt.texture).texture; pm.dispose(); rt.dispose();
+  envCarro=env; ganhoReflexo=cfg.ganho;
   for(const m of reflexoCarro){ m.envMap=env; m.userData.envBase=m.userData.envOrig*cfg.ganho; m.needsUpdate=true; }
 }
 reflexoDoAmbiente();
@@ -131,11 +141,51 @@ const bloom=new UnrealBloomPass(new THREE.Vector2(256,256),0.8,0.55,0.86); compo
 composer.addPass(new OutputPass());
 const trat=new ShaderPass(TratamentoShader); composer.addPass(trat);
 trat.uniforms.tMascara.value=alvoCena.texture; // onde a pintura esta (alfa da imagem da cena, antes do bloom)
-const pintura=criarPintura(carro3d.M.pintura,trat.uniforms.uCorPintura,ZTUNE?'prata':null); painelCores(pintura);
+const pintura=criarPintura(carro3d.M.pintura,trat.uniforms.uCorPintura,qs.has('ztune')?'prata':null); painelCores(pintura);
+
+// troca de versao na hora (sem recarregar): baixa o outro carro, prepara os materiais e os shaders, escurece a tela
+// um instante e troca; a cor, o motor e a camera continuam como estavam
+const botaoModelo=$('modeloBtn'), painelModelos=$('modelos'); let trocando=false;
+function descartarCarro(c){
+  const mats=new Set(), geos=new Set();
+  c.raiz.traverse(o=>{ if(o.geometry) geos.add(o.geometry); for(const m of [].concat(o.material||[])) mats.add(m); });
+  for(let i=reflexoCarro.length-1;i>=0;i--) if(mats.has(reflexoCarro[i])) reflexoCarro.splice(i,1);
+  geos.forEach(g=>g.dispose());
+  mats.forEach(m=>{ for(const k of ['map','normalMap','roughnessMap','metalnessMap','alphaMap','emissiveMap','aoMap']) if(m[k]) m[k].dispose(); m.dispose(); });
+}
+async function trocarModelo(id){
+  if(trocando||id===modeloAtual||!MODELOS[id]||!carro3d.credito) return;
+  trocando=true; botaoModelo.classList.add('carregando'); const cortina=$('troca');
+  try{
+    const [novo,tex]=await Promise.all([carregarR34(MODELOS[id].glb),new THREE.TextureLoader().loadAsync(MODELOS[id].sombra).catch(()=>null)]);
+    sombraDeContato(novo,tex||gerarSombra(renderer,novo));
+    prepararReflexo(novo); marcarPintura(novo.M.pintura); pintura.trocarMaterial(novo.M.pintura);
+    await renderer.compileAsync(novo.raiz,camera,cena).catch(()=>{});
+    cortina.classList.add('ativo'); await new Promise(r=>setTimeout(r,300));
+    const velho=carro3d; cena.remove(velho.raiz); cena.add(novo.raiz); carro3d=novo; window.__carro3d=novo; descartarCarro(velho);
+    modeloAtual=id; try{ localStorage.setItem(CHAVE_MODELO,id); }catch(e){}
+    $('versao').textContent=MODELOS[id].titulo;
+    requestAnimationFrame(()=>requestAnimationFrame(()=>cortina.classList.remove('ativo')));
+  }catch(e){ console.error('a versao nao trocou',e); cortina.classList.remove('ativo'); }
+  trocando=false; botaoModelo.classList.remove('carregando'); marcarModelos();
+}
+// a lista abre logo abaixo do nome (no celular ele tem 2 linhas); aberta, esconde o credito que ficaria atras dela
+const abrirModelos=v=>{ if(v) painelModelos.style.top=(botaoModelo.offsetTop+botaoModelo.offsetHeight+6)+'px';
+  painelModelos.classList.toggle('aberto',v); $('credito').style.visibility=v?'hidden':'';
+  botaoModelo.classList.toggle('aberto',v); botaoModelo.setAttribute('aria-expanded',v); };
+function marcarModelos(){ for(const b of painelModelos.querySelectorAll('button')) b.classList.toggle('escolhida',b.dataset.modelo===modeloAtual); }
+for(const [id,m] of Object.entries(MODELOS)){
+  const b=document.createElement('button'); b.dataset.modelo=id; b.textContent=m.nome;
+  b.addEventListener('click',e=>{ e.stopPropagation(); abrirModelos(false); b.blur(); trocarModelo(id); });
+  painelModelos.appendChild(b); }
+botaoModelo.addEventListener('click',e=>{ e.stopPropagation(); abrirModelos(!painelModelos.classList.contains('aberto')); botaoModelo.blur(); });
+document.addEventListener('pointerdown',e=>{ if(!painelModelos.contains(e.target)&&!botaoModelo.contains(e.target)) abrirModelos(false); });
+marcarModelos();
+window.__trocarModelo=trocarModelo;
 
 function redimensionar(){
   // Tela (js/tela.js): tamanho do app; com o celular deitado ele continua em pe
-  const w=Tela.w, h=Tela.h; renderer.setSize(w,h,false); composer.setSize(w,h); alvoCena.setSize(Math.round(w*PR),Math.round(h*PR)); camera.aspect=w/h;
+  const w=Tela.w, h=Tela.h; document.documentElement.classList.toggle('estreito',w<520); document.documentElement.classList.toggle('estreito2',w<370); renderer.setSize(w,h,false); composer.setSize(w,h); alvoCena.setSize(Math.round(w*PR),Math.round(h*PR)); camera.aspect=w/h;
   trat.uniforms.uAspecto.value=w/h; neve.uni.uPx.value=h*PR/900; atualizarFov(0);
 }
 let fovBase=30;

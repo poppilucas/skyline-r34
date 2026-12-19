@@ -22,8 +22,22 @@
     -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
   header{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start;
     padding:calc(var(--sa-t) + 22px) 24px 0; }
-  .marca{ font-size:11px; letter-spacing:.32em; text-transform:uppercase; line-height:1.7; padding:8px 12px; background:var(--caixa); border:1px solid var(--linha); }
+  #ui .marca{ font-size:11px; letter-spacing:.32em; text-transform:uppercase; line-height:1.7; padding:8px 12px; background:var(--caixa); border:1px solid var(--linha); text-align:left; transition:border-color .2s, opacity .3s; }
   .marca b{ font-weight:600; } .marca span{ color:var(--t2); }
+  /* versao do carro: o nome no topo abre a lista */
+  .marca .seta{ display:inline-block; width:5px; height:5px; border-right:1px solid var(--t2); border-bottom:1px solid var(--t2); transform:rotate(45deg); margin:0 2px 3px 10px; vertical-align:middle; transition:transform .2s; }
+  #ui .marca.aberto{ border-color:rgba(220,225,230,.45); } .marca.aberto .seta{ transform:rotate(-135deg); margin-bottom:-1px; }
+  #ui .marca.carregando{ opacity:.55; }
+  .marca .ponto{ font-style:normal; color:var(--t2); }
+  /* tela estreita (celular em pe): a versao vai para a segunda linha, sem quebrar no meio */
+  html.estreito #ui .marca{ font-size:10px; letter-spacing:.22em; padding:7px 10px; }
+  html.estreito .marca b{ display:block; } html.estreito .marca .ponto{ display:none; } html.estreito .marca .versao{ white-space:nowrap; }
+  /* bem estreito (320-370 px): menos espaco entre as letras e nas bordas, para o nome e os botoes caberem */
+  html.estreito2 header{ padding-left:14px; padding-right:14px; } html.estreito2 #cores{ right:14px; } html.estreito2 #modelos{ left:14px; } html.estreito2 #credito{ left:14px; }
+  html.estreito2 #ui .marca{ letter-spacing:.13em; } html.estreito2 #ui #corBtn, html.estreito2 #ui #somBtn{ letter-spacing:.18em; padding:9px 9px; }
+  html.estreito2 .acoes{ gap:6px; }
+  #troca{ position:fixed; inset:0; background:#0b0c0d; opacity:0; pointer-events:none; transition:opacity .3s ease; }
+  #troca.ativo{ opacity:1; }
   #ui #somBtn{ font-size:10px; letter-spacing:.3em; padding:9px 12px; text-transform:uppercase; white-space:nowrap; }
   #somBtn i{ display:inline-block; width:6px; height:6px; border-radius:50%; background:#c9cdd1; margin-left:8px; vertical-align:1px; }
   #somBtn.mudo i{ background:transparent; border:1px solid #8b9095; }
@@ -32,12 +46,14 @@
   #ui #corBtn{ font-size:10px; letter-spacing:.3em; padding:9px 12px; text-transform:uppercase; white-space:nowrap; transition:border-color .2s, background .2s; }
   #corBtn i{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; vertical-align:0; box-shadow:0 0 0 1px rgba(220,225,230,.35); transition:background .3s; }
   #corBtn.aberto{ border-color:rgba(220,225,230,.45); }
-  #cores{ position:absolute; right:24px; top:calc(var(--sa-t) + 64px); display:flex; flex-direction:column; gap:6px; min-width:150px;
+  #cores, #modelos{ position:absolute; right:24px; top:calc(var(--sa-t) + 64px); display:flex; flex-direction:column; gap:6px; min-width:150px;
     opacity:0; transform:translateY(-6px); pointer-events:none; transition:opacity .2s ease, transform .2s ease; }
-  #cores.aberto{ opacity:1; transform:none; }
-  #ui #cores button{ pointer-events:none; display:flex; align-items:center; gap:10px; padding:9px 12px; font-size:10px; letter-spacing:.3em; text-transform:uppercase; text-align:left;
+  #modelos{ right:auto; left:24px; }
+  #cores.aberto, #modelos.aberto{ opacity:1; transform:none; }
+  #ui #cores button, #ui #modelos button{ pointer-events:none; display:flex; align-items:center; gap:10px; padding:9px 12px; font-size:10px; letter-spacing:.3em; text-transform:uppercase; text-align:left;
     color:var(--t2); transition:border-color .2s, color .2s; }
-  #ui #cores.aberto button{ pointer-events:auto; }
+  #ui #cores.aberto button, #ui #modelos.aberto button{ pointer-events:auto; }
+  #ui #modelos button.escolhida{ color:var(--t); border-color:rgba(220,225,230,.5); }
   #cores button i{ width:16px; height:16px; border-radius:50%; flex:none; box-shadow:0 0 0 1px rgba(220,225,230,.3); }
   #ui #cores button.escolhida{ color:var(--t); border-color:rgba(220,225,230,.5); }
   #cores button.escolhida i{ box-shadow:0 0 0 1px rgba(10,11,12,.9), 0 0 0 2px rgba(220,225,230,.8); }
@@ -87,9 +103,12 @@
   #credito{ position:absolute; left:24px; top:calc(var(--sa-t) + 78px); font-size:9px; letter-spacing:.2em; color:#5d6267; text-transform:uppercase; max-width:calc(var(--vw)*60); line-height:1.8; }
 </style>
 <!-- o modelo e a sombra comecam a baixar ja, junto com o codigo (sem esperar o three.js rodar) -->
-<link rel="preload" href="modelo/r34.glb" as="fetch" crossorigin>
-<link rel="preload" href="modelo/sombra.png" as="image" crossorigin>
-<link rel="modulepreload" href="dist/main.js?v=2de028c3">
+<script>(()=>{ // baixa ja o carro da versao escolhida (a mesma conta do js/main.js)
+  const q=location.search; let z=/[?&]ztune\b/.test(q);
+  if(!z&&!/[?&]gtr\b/.test(q)) try{ z=localStorage.getItem('r34.modelo')==='ztune'; }catch(e){}
+  for(const [h,as] of [[z?'modelo/r34_ztune.glb':'modelo/r34.glb','fetch'],[z?'modelo/sombra_ztune.png':'modelo/sombra.png','image']]){
+    const l=document.createElement('link'); l.rel='preload'; l.href=h; l.as=as; l.crossOrigin='anonymous'; document.head.appendChild(l); } })();</script>
+<link rel="modulepreload" href="dist/main.js?v=4f616ecc">
 </head>
 <body>
 <div id="app">
@@ -101,15 +120,17 @@
 </div>
 <script src="js/lanternas.js?v=6f04a34e"></script>
 <canvas id="cena"></canvas>
+<div id="troca"></div>
 <div id="ui">
   <header class="some">
-    <div class="marca"><b>Skyline GT-R</b> <span>· R34 Nismo</span></div>
+    <button class="marca" id="modeloBtn" title="Versão do carro" aria-expanded="false" aria-controls="modelos"><b>Skyline GT-R</b><i class="ponto"> · </i><span class="versao"><span id="versao">R34 Nismo</span><i class="seta"></i></span></button>
     <div class="acoes">
       <button id="corBtn" title="Cor do carro" aria-expanded="false" aria-controls="cores"><i id="corAmostra"></i>Cor</button>
       <button id="somBtn" title="Som">Som<i></i></button>
     </div>
   </header>
   <div id="cores" role="menu" aria-label="Cor do carro"></div>
+  <div id="modelos" role="menu" aria-label="Versão do carro"></div>
   <div id="credito" class="some"></div>
   <div id="hud" class="some">
     <div id="vel" class="mono">0<small>km/h</small></div>
@@ -132,6 +153,6 @@
 <script src="som/perfil_rb26.js?v=a55e015b"></script>
 <script src="som/estereo.js?v=9ee5cc9d"></script>
 <script src="som/carro.js?v=d351cb2f"></script>
-<script type="module" src="dist/main.js?v=2de028c3"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
+<script type="module" src="dist/main.js?v=4f616ecc"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
 </body>
 </html>
