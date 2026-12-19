@@ -106,9 +106,9 @@
 <script>(()=>{ // baixa ja o carro da versao escolhida (a mesma conta do js/main.js)
   const q=location.search; let z=/[?&]ztune\b/.test(q);
   if(!z&&!/[?&]gtr\b/.test(q)) try{ z=localStorage.getItem('r34.modelo')==='ztune'; }catch(e){}
-  for(const [h,as] of [[z?'modelo/r34_ztune.glb':'modelo/r34.glb','fetch'],[z?'modelo/sombra_ztune.png':'modelo/sombra.png','image']]){
+  for(const [h,as] of [[z?'modelo/nevoa_ztune.glb':'modelo/r34.glb','fetch'],[z?'modelo/sombra_ztune.png':'modelo/sombra.png','image']]){
     const l=document.createElement('link'); l.rel='preload'; l.href=h; l.as=as; l.crossOrigin='anonymous'; document.head.appendChild(l); } })();</script>
-<link rel="modulepreload" href="dist/main.js?v=4f616ecc">
+<link rel="modulepreload" href="dist/main.js?v=0961d361">
 </head>
 <body>
 <div id="app">
@@ -153,6 +153,6 @@
 <script src="som/perfil_rb26.js?v=a55e015b"></script>
 <script src="som/estereo.js?v=9ee5cc9d"></script>
 <script src="som/carro.js?v=d351cb2f"></script>
-<script type="module" src="dist/main.js?v=4f616ecc"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
+<script type="module" src="dist/main.js?v=0961d361"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
 </body>
 </html>

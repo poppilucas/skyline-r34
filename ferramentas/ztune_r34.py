@@ -9,7 +9,7 @@
 # A cor prata do Z-Tune e um preset da pintura do site (js/pintura.js), nao vem do modelo.
 # Entrada: o modelo ja em metros e sem compressao (node prepara_r34.mjs original.glb base.glb --cru).
 # Uso: blender -b --python ztune_r34.py -- base.glb saida.glb   (testado no Blender 5.3)
-# Depois: comprime_r34.mjs -> ao_r34.mjs -> texturas_r34.mjs (como o modelo original), saida em modelo/r34_ztune.glb.
+# Depois: comprime_r34.mjs -> ao_r34.mjs -> texturas_r34.mjs (como o modelo original), depois assinar_glb.mjs com modelo/nevoa_ztune.json, saida em modelo/nevoa_ztune.glb.
 # Coordenadas no Blender: frente = +X, cima = +Z, largura = Y; origem no chao, entre os eixos.
 import bpy, bmesh, math, sys, os
 from mathutils import Vector, Matrix

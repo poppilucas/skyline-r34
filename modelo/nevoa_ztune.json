@@ -1,0 +1,22 @@
+{
+  "copyright": "R34 Z-Tune Névoa: modificações © 2026 poppilucas. Baseado em “Nissan Skyline R34 GT-R” de Lexyc16 (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/), https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c",
+  "extras": {
+    "titulo": "R34 Z-Tune Névoa",
+    "autor": "poppilucas (modificações)",
+    "baseado_em": {
+      "titulo": "Nissan Skyline R34 GT-R",
+      "autor": "Lexyc16",
+      "fonte": "https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c",
+      "licenca": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/)"
+    },
+    "alteracoes": [
+      "rodas Nismo LM GT4 feitas do zero (aro maior, pneu mais baixo)",
+      "tomada de ar do capô feita do zero, medida em fotos do carro de verdade",
+      "dutos com aletas nos cantos do para-choque, feitos do zero",
+      "para-lamas alargados na frente e atrás",
+      "lábio do para-choque na cor do carro",
+      "carroceria 25 mm mais baixa"
+    ],
+    "gerado_por": "ferramentas/ztune_r34.py"
+  }
+}

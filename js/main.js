@@ -38,11 +38,15 @@ const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-1
 // carro
 // carro: o modelo de verdade (com a porcentagem no "carregando"); se falhar, o provisorio
 let carro3d;
-// versoes do carro (o nome no topo abre a lista): o R34 GT-R e o Nismo Z-Tune (o mesmo modelo modificado no Blender,
-// ver ferramentas/ztune_r34.py). O site lembra a escolha; ?ztune ou ?gtr no endereco escolhem sem guardar.
+// versoes do carro (o nome no topo abre a lista): o R34 GT-R e o Nismo Z-Tune, a versao Nevoa (o modelo do Lexyc16
+// modificado no Blender, ver ferramentas/ztune_r34.py). O site lembra a escolha; ?ztune ou ?gtr no endereco escolhem sem guardar.
+// O credito de cada versao fica embaixo do nome; o do Lexyc16 (CC BY 4.0) aparece nas duas.
+const LINK_LEXYC='<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">';
 const MODELOS={
-  gtr:  {nome:'R34 GT-R',     titulo:'R34 Nismo',         glb:'modelo/r34.glb',       sombra:'modelo/sombra.png'},
-  ztune:{nome:'Nismo Z-Tune', titulo:'R34 Nismo Z-Tune',  glb:'modelo/r34_ztune.glb', sombra:'modelo/sombra_ztune.png'},
+  gtr:  {nome:'R34 GT-R',     titulo:'R34 Nismo',         glb:'modelo/r34.glb',         sombra:'modelo/sombra.png',
+         credito:LINK_LEXYC+'Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'},
+  ztune:{nome:'Nismo Z-Tune', titulo:'R34 Nismo Z-Tune',  glb:'modelo/nevoa_ztune.glb', sombra:'modelo/sombra_ztune.png',
+         credito:'Modelo 3D: R34 Z-Tune Névoa · poppilucas · baseado em '+LINK_LEXYC+'“Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0</a>'},
 };
 const CHAVE_MODELO='r34.modelo';
 let modeloAtual=qs.has('ztune')?'ztune':qs.has('gtr')?'gtr':(()=>{ try{ const m=localStorage.getItem(CHAVE_MODELO); return MODELOS[m]?m:'gtr'; }catch(e){ return 'gtr'; } })();
@@ -68,9 +72,7 @@ marcarPintura(carro3d.M.pintura); // a pintura pode ter cor no site preto e bran
 const brilhoReflexo=k=>{ for(const m of reflexoCarro) m.envMapIntensity=m.userData.envBase*k; };
 cena.add(carro3d.raiz); Lant.progresso(0.86);
 $('versao').textContent=MODELOS[modeloAtual].titulo;
-if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
-  ?'<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'
-  :'carro provisório'; 
+if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito?MODELOS[modeloAtual].credito:'carro provisório';
 
 // luzes dos farois (spot) + feixes visiveis na nevoa
 const spots=[], feixes=[];
@@ -164,7 +166,7 @@ async function trocarModelo(id){
     cortina.classList.add('ativo'); await new Promise(r=>setTimeout(r,300));
     const velho=carro3d; cena.remove(velho.raiz); cena.add(novo.raiz); carro3d=novo; window.__carro3d=novo; descartarCarro(velho);
     modeloAtual=id; try{ localStorage.setItem(CHAVE_MODELO,id); }catch(e){}
-    $('versao').textContent=MODELOS[id].titulo;
+    $('versao').textContent=MODELOS[id].titulo; if(!qs.has('limpo')) $('credito').innerHTML=MODELOS[id].credito;
     requestAnimationFrame(()=>requestAnimationFrame(()=>cortina.classList.remove('ativo')));
   }catch(e){ console.error('a versao nao trocou',e); cortina.classList.remove('ativo'); }
   trocando=false; botaoModelo.classList.remove('carregando'); marcarModelos();
