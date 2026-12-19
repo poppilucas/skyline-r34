@@ -13,12 +13,16 @@ float hash2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float ruido2(vec2 x){ vec2 i=floor(x), f=fract(x); f=f*f*(3.0-2.0*f);
   return mix(mix(hash2(i),hash2(i+vec2(1,0)),f.x),mix(hash2(i+vec2(0,1)),hash2(i+vec2(1,1)),f.x),f.y); }
 `;
-// relevo: dunas dos lados e um corredor quase plano onde o carro anda (p = x,z do mundo; precisa de uTravel)
+// relevo: dunas dos lados e um corredor quase plano onde o carro anda (p = x,z do mundo; precisa de uTravel).
+// Bem embaixo do carro o chao e plano (altura 0, onde os pneus encostam): as ondinhas de ate 3 cm passavam por cima da
+// sombra de contato (a 8 mm do chao) e ela sumia e voltava com o carro andando, parecendo que ele flutuava.
+// A area plana vai ate os vertices da malha do chao em volta do carro (a malha tem um vertice a cada 1,9 m).
 const GLSL_ALTURA=`
 float altura(vec2 p){ vec2 q=vec2(p.x,p.y-uTravel); float lado=smoothstep(3.5,16.0,abs(p.x));
   float d=ruido2(q*0.035)*2.2+ruido2(q*0.09+7.3)*0.8+ruido2(q*0.2+1.7)*0.18;
   float longe=smoothstep(10.0,90.0,length(p));
-  return lado*(d*(0.55+1.6*longe)-0.5) + (1.0-lado)*ruido2(q*0.25)*0.03; }
+  float sobCarro=(1.0-smoothstep(2.0,3.8,abs(p.x)))*(1.0-smoothstep(3.9,5.7,abs(p.y)));
+  return lado*(d*(0.55+1.6*longe)-0.5) + (1.0-lado)*ruido2(q*0.25)*0.03*(1.0-sobCarro); }
 `;
 // neve soprada: fios compridos na direcao em que a neve corre (vento de lado + chao passando) e rajadas que passam
 // em manchas. q = x,z que andam com o chao; precisa de uVento, uDir, uRajada, uTempo

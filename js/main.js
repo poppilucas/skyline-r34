@@ -276,7 +276,7 @@ function atualizar(dt){
   const pitch=THREE.MathUtils.clamp(acelS*0.0042,-0.03,0.026);
   carro3d.corpo.rotation.z+=(pitch-carro3d.corpo.rotation.z)*Math.min(1,dt*5);
   surto+=(THREE.MathUtils.clamp(acelS*0.05,-0.35,0.45)-surto)*Math.min(1,dt*2.5); carro3d.raiz.position.z=-surto;
-  tremor=carro.ligado?(0.0016+0.004*carro.carga*(carro.marcha===0?1:0.4))*Math.min(1,carro.rpm/1000):0;
+  tremor=carro.ligado?(0.0016+0.004*carro.carga*(carro.marcha===0?1:0.4))*Math.min(1,carro.rpm/1000)*(1-0.85*Math.min(1,v/12)):0; // o tremor do motor aparece parado; andando, some
   carro3d.corpo.position.y=tremor*Math.sin(relogio*carro.rpm/60*Math.PI*2*0.5);
   carro3d.corpo.rotation.x=tremor*0.9*Math.sin(relogio*13.0+1.3);
 
@@ -342,8 +342,10 @@ function atualizar(dt){
   camera.position.sub(camAlvo).multiplyScalar(orb.zoom).add(camAlvo);
   camera.position.y=Math.max(camera.position.y,dunaMax(camera.position.x,camera.position.z)+0.35);   // nunca entra nas dunas
   camAlvo.lerp(CENTRO_CARRO,(1-THREE.MathUtils.smoothstep(orb.zoom,ZOOM_MIN,1))*0.7);                       // de perto, mira o carro
-  const sh=vel*vel*0.045+(carro.ligado?0.002*k1:0);
-  camera.position.x+=Math.sin(relogio*31.7)*sh; camera.position.y+=Math.sin(relogio*27.3+1.1)*sh*0.7;
+  // balanco da camera em velocidade: lento e pequeno (antes era uma vibracao de ~5 por segundo que fazia o carro tremer na tela)
+  const sh=vel*vel*0.011+(carro.ligado?0.0012*k1:0);
+  camera.position.x+=(Math.sin(relogio*5.3)*0.65+Math.sin(relogio*8.9+0.7)*0.35)*sh;
+  camera.position.y+=(Math.sin(relogio*4.1+1.1)*0.65+Math.sin(relogio*7.7+2.3)*0.35)*sh*0.7;
   camera.lookAt(camAlvo);
   atualizarFov(vel*0.22);
   ceu.position.copy(camera.position);
