@@ -185,8 +185,31 @@ function usarAO(material,forca){
         float dotNVao=saturate(dot(geometryNormal,geometryViewDir));
         reflectedLight.indirectSpecular*=computeSpecularOcclusion(dotNVao,ambientOcclusion,material.roughness);
       #endif`); };
-  material.customProgramCacheKey=()=>'ao'+forca;
+  chaveDoPrograma(material,'ao'+forca);
+}
+function chaveDoPrograma(material,chave){
+  (material.userData.chaves||(material.userData.chaves=[])).push(chave);
+  material.customProgramCacheKey=()=>material.userData.chaves.join('|');
   material.needsUpdate=true;
+}
+// A luz da cena vem da nevoa (fonte grande e difusa), mas as luzes do three sao pontuais: no verniz e no vidro, que sao lisos,
+// elas viravam pontinhos estourados que o bloom aumentava e que piscavam ao girar a camera. So para essas luzes diretas
+// a superficie conta como no minimo 'rug' de aspereza: o brilho delas fica largo e suave. Os reflexos do ambiente nao mudam.
+export function luzLarga(material,rug){
+  if(material.userData.luzLarga||!material.isMeshStandardMaterial) return; material.userData.luzLarga=true;
+  const antes=material.onBeforeCompile, r=rug.toFixed(3);
+  material.onBeforeCompile=(sh,rd)=>{ if(antes) antes(sh,rd);
+    sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_begin>',`
+      float rugLL=material.roughness; material.roughness=max(rugLL,${r});
+      #ifdef USE_CLEARCOAT
+        float rugCcLL=material.clearcoatRoughness; material.clearcoatRoughness=max(rugCcLL,${r});
+      #endif
+      #include <lights_fragment_begin>
+      material.roughness=rugLL;
+      #ifdef USE_CLEARCOAT
+        material.clearcoatRoughness=rugCcLL;
+      #endif`); };
+  chaveDoPrograma(material,'ll'+r);
 }
 // sombra de contato: olha o carro de baixo para cima e marca o quao perto do chao cada parte esta (pneus = escuro total,
 // assoalho = escuro, laterais altas = nada); depois borra em duas larguras (contato + sombra aberta da luz da nevoa).

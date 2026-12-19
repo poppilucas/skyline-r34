@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
-import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG } from './carro3d.js';
+import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG, luzLarga } from './carro3d.js';
 import { Som } from './som.js';
 /* global Carro, RB26_PARTIDA */
 
@@ -47,10 +47,11 @@ catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3
     if(qs.has('gerarSombra')){ const a=document.createElement('a'); a.href=window.__sombraPNG=sombraPNG(tex); a.download='sombra.png'; a.click(); } }
   sombraDeContato(carro3d,tex); }
 // partes brilhantes do carro (pintura, vidros, rodas, cromados): refletem o proprio ambiente, fotografado mais abaixo
+const RUG_LUZ=0.4; // as luzes da cena no verniz e no vidro: brilho largo e suave (ver luzLarga)
 const reflexoCarro=[];
 carro3d.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
   if(!m.isMeshStandardMaterial||m.roughness>0.5||reflexoCarro.includes(m)) continue;
-  m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); } });
+  m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); luzLarga(m,RUG_LUZ); } });
 const brilhoReflexo=k=>{ for(const m of reflexoCarro) m.envMapIntensity=m.userData.envBase*k; };
 cena.add(carro3d.raiz); Lant.progresso(0.86);
 if(!qs.has('limpo')) $('credito').innerHTML=carro3d.credito
