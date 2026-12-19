@@ -16,31 +16,40 @@ function codigoWorklet(){
 
 export class Som{
   constructor(){ this.ctx=null; this.no=null; this.mudo=false; this.mestre=null; this.vento=null; this.ventoF=null; this.ventoLp=null; this.pronto=null; this.liberado=false; }
-  // Monta tudo antes do clique, enquanto a pagina carrega: o contexto de audio nasce pausado (o navegador so deixa tocar
-  // depois de um gesto). Antes isso tudo era feito no clique, e no computador o som da partida chegava atrasado.
+  // Monta tudo antes do clique, enquanto a pagina carrega, com o volume geral em zero. Se o navegador ja deixar o audio
+  // rodar (no computador, em sites ja visitados), ele fica rodando em silencio: a saida de som ja esta acordada e o
+  // clique so abre o volume. Antes isso tudo era feito no clique, e no computador o som da partida chegava atrasado.
   preparar(){
     if(this.pronto) return this.pronto;
     try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){} // iPhone: toca mesmo no modo silencioso
     const ctx=this.ctx=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});
-    if(ctx.state==='running') ctx.suspend(); // se o navegador ja deixar tocar, segura em silencio ate o clique
     this.pronto=(async()=>{
       await ctx.audioWorklet.addModule(codigoWorklet());
       const no=new AudioWorkletNode(ctx,'rb26',{outputChannelCount:[2]});
-      this.mestre=new GainNode(ctx,{gain:this.mudo?0:1});
+      this.mestre=new GainNode(ctx,{gain:0}); // fechado ate o clique (abrir)
       const vol=new GainNode(ctx,{gain:0.7}), seco=new GainNode(ctx), molhado=new GainNode(ctx), conv=ctx.createConvolver(); conv.normalize=false;
       const op=RB26_ESTEREO.natural, [L,R]=irEstereo(ctx.sampleRate,op), b=ctx.createBuffer(2,L.length,ctx.sampleRate);
       b.getChannelData(0).set(L); b.getChannelData(1).set(R); conv.buffer=b; seco.gain.value=op.seco; molhado.gain.value=op.molhado;
       no.connect(seco).connect(vol); no.connect(conv).connect(molhado).connect(vol); vol.connect(this.mestre).connect(ctx.destination);
       this.criarVento(); this.no=no;
+      if(this.liberado) this.abrir();
     })();
     this.pronto.catch(e=>console.error(e));
     return this.pronto;
   }
-  // no clique: so da o play (dentro do gesto) e espera o audio comecar a sair
-  async iniciar(){
+  // no clique, tudo na hora (sem esperar nada): da o play dentro do gesto (o iPhone exige) e abre o volume
+  iniciar(){
     this.preparar(); this.liberado=true;
-    const tocar=this.ctx.resume();
-    await this.pronto; await tocar;
+    this.ctx.resume().catch(e=>console.error(e));
+    if(this.mestre) this.abrir();
+  }
+  garantir(){ // rede de seguranca: se o play nao pegou ao apertar o mouse, tenta de novo no clique (ao soltar)
+    if(this.liberado&&this.ctx&&this.ctx.state!=='running') this.ctx.resume().catch(()=>{});
+  }
+  abrir(){ // abre o volume geral e o vento sobe devagar a partir de agora
+    const t=this.ctx.currentTime;
+    this.mestre.gain.cancelScheduledValues(t); this.mestre.gain.setValueAtTime(this.mudo?0:1,t);
+    this.vento.gain.cancelScheduledValues(t); this.vento.gain.setValueAtTime(0,t); this.vento.gain.linearRampToValueAtTime(0.05,t+2.5);
   }
   criarVento(){ // vento: ruido rosa em estereo, grave e baixinho (antes chiava por cima da marcha lenta); sobe um pouco com a velocidade
     const ctx=this.ctx, n=ctx.sampleRate*6, buf=ctx.createBuffer(2,n,ctx.sampleRate);
@@ -52,7 +61,6 @@ export class Som{
     const lp=this.ventoLp=new BiquadFilterNode(ctx,{type:'lowpass',frequency:750});
     this.vento=new GainNode(ctx,{gain:0});
     src.connect(this.ventoF).connect(lp).connect(this.vento).connect(this.mestre); src.start();
-    const t=ctx.currentTime; this.vento.gain.setValueAtTime(0,t); this.vento.gain.linearRampToValueAtTime(0.05,t+2.5);
   }
   enviar(carro){ // estado do motor e eventos (partida, espirro) para o som; tambem chamado direto na partida, sem esperar o quadro
     if(!this.no||!this.liberado){ if(carro.eventos.length>20) carro.eventos.length=0; return; } // antes do clique o som esta pausado: nao acumula mensagens
@@ -66,6 +74,6 @@ export class Som{
       this.ventoLp.frequency.setTargetAtTime(750+v*1.6,t,0.3);
       this.vento.gain.setTargetAtTime(0.05+0.015*Math.sin(tempo*0.23)+Math.min(0.2,v/1000),t,0.4); }
   }
-  alternarMudo(){ this.mudo=!this.mudo; if(this.mestre) this.mestre.gain.setTargetAtTime(this.mudo?0:1,this.ctx.currentTime,0.05); return this.mudo; }
-  pausar(p){ if(this.ctx&&this.liberado) p?this.ctx.suspend():this.ctx.resume(); } // antes do clique continua pausado
+  alternarMudo(){ this.mudo=!this.mudo; if(this.mestre&&this.liberado) this.mestre.gain.setTargetAtTime(this.mudo?0:1,this.ctx.currentTime,0.05); return this.mudo; }
+  pausar(p){ if(this.ctx) (p?this.ctx.suspend():this.ctx.resume()).catch(()=>{}); } // antes do clique o volume continua fechado
 }

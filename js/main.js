@@ -210,14 +210,14 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 
 // ---------- chegada ----------
 let estado='carregando', tLigou=-1, tPegou=-1, farol=0, hudMostrado=false, topoMostrado=false, entradaSumindo=false;
-async function ligar(){
+function ligar(){ // tudo no mesmo instante: som, lanternas e o carro (antes as lanternas acendiam e o som esperava o audio acordar)
   if(estado!=='espera') return; estado='partida';
-  Lant.partida();
-  try{ await som.iniciar(); }catch(e){ console.error(e); }
-  carro.ligar(); tLigou=relogio; som.enviar(carro); // o arranque sai na hora, sem esperar o proximo quadro
+  try{ som.iniciar(); }catch(e){ console.error(e); }
+  Lant.partida(); carro.ligar(); tLigou=relogio; som.enviar(carro); // o arranque sai na hora, sem esperar o proximo quadro
 }
-$('ligar').addEventListener('click',e=>{ e.stopPropagation(); ligar(); });
-$('entrada').addEventListener('click',()=>{ if(estado==='espera') ligar(); }); // tocar em qualquer lugar tambem liga (click: no celular o som so libera com toque completo)
+$('ligar').addEventListener('click',e=>{ e.stopPropagation(); ligar(); som.garantir(); });
+$('entrada').addEventListener('click',()=>{ if(estado==='espera') ligar(); som.garantir(); }); // tocar em qualquer lugar tambem liga (click: no celular o som so libera com toque completo)
+$('entrada').addEventListener('pointerdown',e=>{ if(e.pointerType==='mouse'&&e.button===0&&estado==='espera') ligar(); }); // com mouse liga ao apertar o botao, nao ao soltar
 
 function nivelFarol(t){ // pisca ao acender e depois firma
   if(t<0) return 0;
