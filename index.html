@@ -89,17 +89,17 @@
 <!-- o modelo e a sombra comecam a baixar ja, junto com o codigo (sem esperar o three.js rodar) -->
 <link rel="preload" href="modelo/r34.glb" as="fetch" crossorigin>
 <link rel="preload" href="modelo/sombra.png" as="image" crossorigin>
-<link rel="modulepreload" href="dist/main.js">
+<link rel="modulepreload" href="dist/main.js?v=1b870fb6">
 </head>
 <body>
 <div id="app">
-<script src="js/tela.js"></script>
+<script src="js/tela.js?v=47ae7d7d"></script>
 <div id="entrada">
   <canvas id="lanternas"></canvas>
   <div id="pct" class="mono">0%</div>
   <button id="ligar" class="some">Ligar o motor</button>
 </div>
-<script src="js/lanternas.js"></script>
+<script src="js/lanternas.js?v=6f04a34e"></script>
 <canvas id="cena"></canvas>
 <div id="ui">
   <header class="some">
@@ -126,12 +126,12 @@
 </div>
 </div>
 <!-- motor de som (o mesmo do app rb26-som-motor, versao v28) -->
-<script src="som/dsp.js"></script>
-<script src="som/espirro_rb26.js"></script>
-<script src="som/partida_rb26.js"></script>
-<script src="som/perfil_rb26.js"></script>
-<script src="som/estereo.js"></script>
-<script src="som/carro.js"></script>
-<script type="module" src="dist/main.js"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
+<script src="som/dsp.js?v=402791ec"></script>
+<script src="som/espirro_rb26.js?v=d57798d8"></script>
+<script src="som/partida_rb26.js?v=7964ba50"></script>
+<script src="som/perfil_rb26.js?v=a55e015b"></script>
+<script src="som/estereo.js?v=9ee5cc9d"></script>
+<script src="som/carro.js?v=d351cb2f"></script>
+<script type="module" src="dist/main.js?v=1b870fb6"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
 </body>
 </html>
