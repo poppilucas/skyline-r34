@@ -18,45 +18,45 @@
   canvas#cena{ position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
   .mono{ font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
   #ui{ position:fixed; inset:0; pointer-events:none; }
-  #ui button{ pointer-events:auto; font:inherit; color:inherit; background:var(--caixa); border:1px solid var(--linha); cursor:pointer;
-    -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px); }
-  header{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:flex-start;
-    padding:calc(var(--sa-t) + 22px) 24px 0; }
-  #ui .marca{ font-size:11px; letter-spacing:.32em; text-transform:uppercase; line-height:1.7; padding:8px 12px; background:var(--caixa); border:1px solid var(--linha); text-align:left; transition:border-color .2s, opacity .3s; }
-  .marca b{ font-weight:600; } .marca span{ color:var(--t2); }
+  /* vidro escuro: o mesmo material nos botoes do topo e nas listas */
+  #ui button, .vidro{ pointer-events:auto; font:inherit; color:inherit; cursor:pointer;
+    background:linear-gradient(180deg,rgba(40,42,46,.46),rgba(12,13,15,.56)); border:1px solid rgba(220,225,230,.13);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 6px 18px rgba(0,0,0,.28); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px); }
+  header{ position:absolute; left:0; right:0; top:0; display:flex; justify-content:space-between; align-items:center;
+    padding:calc(var(--sa-t) + 18px) 20px 0; }
   /* versao do carro: o nome no topo abre a lista */
-  .marca .seta{ display:inline-block; width:5px; height:5px; border-right:1px solid var(--t2); border-bottom:1px solid var(--t2); transform:rotate(45deg); margin:0 2px 3px 10px; vertical-align:middle; transition:transform .2s; }
-  #ui .marca.aberto{ border-color:rgba(220,225,230,.45); } .marca.aberto .seta{ transform:rotate(-135deg); margin-bottom:-1px; }
+  #ui .marca{ display:flex; align-items:center; gap:12px; padding:8px 9px 8px 14px; border-radius:14px; text-align:left; line-height:1.5; transition:border-color .2s, opacity .3s; }
+  .marca .nomes{ display:flex; flex-direction:column; }
+  .marca b{ font-size:10.5px; font-weight:600; letter-spacing:.3em; text-transform:uppercase; }
+  .marca .versao{ font-size:9px; letter-spacing:.24em; text-transform:uppercase; color:var(--t2); white-space:nowrap; }
+  .marca .seta{ flex:none; width:22px; height:22px; border-radius:50%; border:1px solid rgba(220,225,230,.15); display:grid; place-items:center; }
+  .marca .seta::before{ content:""; width:5px; height:5px; border-right:1px solid var(--t); border-bottom:1px solid var(--t); transform:translateY(-1.5px) rotate(45deg); transition:transform .2s; }
+  #ui .marca.aberto{ border-color:rgba(220,225,230,.4); } .marca.aberto .seta::before{ transform:translateY(1.5px) rotate(-135deg); }
   #ui .marca.carregando{ opacity:.55; }
-  .marca .ponto{ font-style:normal; color:var(--t2); }
-  /* tela estreita (celular em pe): a versao vai para a segunda linha, sem quebrar no meio */
-  html.estreito #ui .marca{ font-size:10px; letter-spacing:.22em; padding:7px 10px; }
-  html.estreito .marca b{ display:block; } html.estreito .marca .ponto{ display:none; } html.estreito .marca .versao{ white-space:nowrap; }
-  /* bem estreito (320-370 px): menos espaco entre as letras e nas bordas, para o nome e os botoes caberem */
-  html.estreito2 header{ padding-left:14px; padding-right:14px; } html.estreito2 #cores{ right:14px; } html.estreito2 #modelos{ left:14px; } html.estreito2 #credito{ left:14px; }
-  html.estreito2 #ui .marca{ letter-spacing:.13em; } html.estreito2 #ui #corBtn, html.estreito2 #ui #somBtn{ letter-spacing:.18em; padding:9px 9px; }
-  html.estreito2 .acoes{ gap:6px; }
+  .acoes{ display:flex; gap:8px; }
+  #ui .redondo{ width:40px; height:40px; border-radius:50%; padding:0; display:grid; place-items:center; transition:border-color .2s; }
+  #corBtn i{ width:16px; height:16px; border-radius:50%; transition:background .3s;
+    box-shadow:0 0 0 1.5px rgba(10,11,12,.9), 0 0 0 2.5px rgba(220,225,230,.4), inset 0 -3px 5px rgba(0,0,0,.35), inset 0 2px 3px rgba(255,255,255,.22); }
+  #ui #corBtn.aberto{ border-color:rgba(220,225,230,.4); }
+  #somBtn svg{ width:18px; height:18px; fill:none; stroke:var(--t); stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  #somBtn .x{ display:none; } #somBtn.mudo .ondas{ display:none; } #somBtn.mudo .x{ display:inline; } #somBtn.mudo svg{ stroke:var(--t2); }
+  /* listas (versao e cor) */
+  #cores, #modelos{ position:absolute; right:20px; top:calc(var(--sa-t) + 68px); display:flex; flex-direction:column; gap:2px; min-width:172px; padding:5px; border-radius:14px;
+    opacity:0; transform:translateY(-6px); pointer-events:none; transition:opacity .2s ease, transform .2s ease; }
+  #modelos{ right:auto; left:20px; }
+  #cores.aberto, #modelos.aberto{ opacity:1; transform:none; pointer-events:auto; }
+  #ui #cores button, #ui #modelos button{ pointer-events:none; display:flex; align-items:center; gap:10px; padding:10px 11px; border-radius:10px; font-size:9.5px; letter-spacing:.26em; text-transform:uppercase; text-align:left;
+    color:var(--t2); background:transparent; border:1px solid transparent; box-shadow:none; -webkit-backdrop-filter:none; backdrop-filter:none; transition:background .2s, color .2s; }
+  #ui #cores.aberto button, #ui #modelos.aberto button{ pointer-events:auto; }
+  #ui #cores button.escolhida, #ui #modelos button.escolhida{ color:var(--t); background:rgba(220,225,230,.08); border-color:rgba(220,225,230,.1); }
+  #cores button i{ width:16px; height:16px; border-radius:50%; flex:none; box-shadow:0 0 0 1px rgba(220,225,230,.3); }
+  #cores button.escolhida i{ box-shadow:0 0 0 1px rgba(10,11,12,.9), 0 0 0 2px rgba(220,225,230,.8); }
+  /* bem estreito (320-370 px): menos espaco entre as letras e nas bordas */
+  html.estreito2 header{ padding-left:12px; padding-right:12px; } html.estreito2 #cores{ right:12px; } html.estreito2 #modelos{ left:12px; }
+  html.estreito2 .marca b{ letter-spacing:.2em; } html.estreito2 .marca .versao{ letter-spacing:.14em; } html.estreito2 #ui .marca{ gap:8px; padding-left:11px; }
+  html.estreito2 #ui .redondo{ width:36px; height:36px; } html.estreito2 .acoes{ gap:6px; }
   #troca{ position:fixed; inset:0; background:#0b0c0d; opacity:0; pointer-events:none; transition:opacity .3s ease; }
   #troca.ativo{ opacity:1; }
-  #ui #somBtn{ font-size:10px; letter-spacing:.3em; padding:9px 12px; text-transform:uppercase; white-space:nowrap; }
-  #somBtn i{ display:inline-block; width:6px; height:6px; border-radius:50%; background:#c9cdd1; margin-left:8px; vertical-align:1px; }
-  #somBtn.mudo i{ background:transparent; border:1px solid #8b9095; }
-  .acoes{ display:flex; gap:8px; }
-  /* personalizacao: cor do carro */
-  #ui #corBtn{ font-size:10px; letter-spacing:.3em; padding:9px 12px; text-transform:uppercase; white-space:nowrap; transition:border-color .2s, background .2s; }
-  #corBtn i{ display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:8px; vertical-align:0; box-shadow:0 0 0 1px rgba(220,225,230,.35); transition:background .3s; }
-  #corBtn.aberto{ border-color:rgba(220,225,230,.45); }
-  #cores, #modelos{ position:absolute; right:24px; top:calc(var(--sa-t) + 64px); display:flex; flex-direction:column; gap:6px; min-width:150px;
-    opacity:0; transform:translateY(-6px); pointer-events:none; transition:opacity .2s ease, transform .2s ease; }
-  #modelos{ right:auto; left:24px; }
-  #cores.aberto, #modelos.aberto{ opacity:1; transform:none; }
-  #ui #cores button, #ui #modelos button{ pointer-events:none; display:flex; align-items:center; gap:10px; padding:9px 12px; font-size:10px; letter-spacing:.3em; text-transform:uppercase; text-align:left;
-    color:var(--t2); transition:border-color .2s, color .2s; }
-  #ui #cores.aberto button, #ui #modelos.aberto button{ pointer-events:auto; }
-  #ui #modelos button.escolhida{ color:var(--t); border-color:rgba(220,225,230,.5); }
-  #cores button i{ width:16px; height:16px; border-radius:50%; flex:none; box-shadow:0 0 0 1px rgba(220,225,230,.3); }
-  #ui #cores button.escolhida{ color:var(--t); border-color:rgba(220,225,230,.5); }
-  #cores button.escolhida i{ box-shadow:0 0 0 1px rgba(10,11,12,.9), 0 0 0 2px rgba(220,225,230,.8); }
   /* entrada: lanternas na tela preta */
   #entrada{ position:fixed; inset:0; background:#000; z-index:5; transition:opacity 1s ease; touch-action:none; }
   #entrada.saindo{ opacity:0; pointer-events:none; }
@@ -71,36 +71,54 @@
   #ligar::after{ content:""; position:absolute; left:0; bottom:-1px; height:1px; width:100%; background:#ff6a52; transform-origin:left; animation:pulso 2.4s ease-in-out infinite; }
   @keyframes pulso{ 0%{transform:scaleX(0);opacity:1} 70%{transform:scaleX(1);opacity:.9} 100%{transform:scaleX(1);opacity:0} }
   header, #credito{ transition:opacity 1.6s ease; }
-  #credito a{ color:inherit; text-decoration:none; pointer-events:auto; }
   .some{ opacity:0; pointer-events:none !important; }
   .some *{ pointer-events:none !important; }
-  /* painel */
-  #hud{ position:absolute; left:24px; bottom:calc(var(--sa-b) + 24px); transition:opacity 1.5s ease; }
-  #vel{ font-size:clamp(46px,calc(var(--vw)*9),72px); font-weight:200; line-height:1; letter-spacing:.02em; }
-  #vel small{ font-size:11px; letter-spacing:.3em; color:var(--t2); margin-left:8px; font-weight:400; }
-  .linhaInfo{ display:flex; gap:18px; margin-top:10px; font-size:10px; letter-spacing:.3em; color:var(--t2); text-transform:uppercase; }
-  .linhaInfo b{ color:var(--t); font-weight:500; letter-spacing:.1em; margin-left:6px; }
-  .barra{ width:min(260px,calc(var(--vw)*52)); height:1px; background:var(--linha); margin-top:12px; position:relative; }
-  .barra i{ position:absolute; left:0; top:-1px; height:3px; background:#d9dcdf; width:0; }
-  .barra.turbo i{ background:#8b9095; }
-  .barra .corte{ position:absolute; left:92%; top:-4px; width:1px; height:9px; background:#a33; }
-  #dica{ position:absolute; right:24px; bottom:calc(var(--sa-b) + 28px); font-size:10px; letter-spacing:.3em; color:var(--t2); text-transform:uppercase; text-align:right; line-height:2; transition:opacity 1.5s ease; }
+  /* credito do modelo 3D: uma linha pequena no rodape */
+  #credito{ position:absolute; left:12px; right:12px; bottom:calc(var(--sa-b) + 10px); text-align:center; font-size:9px; letter-spacing:.06em; line-height:1.45;
+    color:rgba(175,180,186,.42); text-wrap:balance; }
+  #credito a{ color:inherit; text-decoration:none; pointer-events:auto; white-space:nowrap; }
+  body.touch #credito{ font-size:7.5px; bottom:calc(var(--sa-b) + 4px); }
+  /* base: painel de instrumentos (e no celular o cambio e os pedais dos lados) */
+  #base{ position:absolute; left:24px; bottom:calc(var(--sa-b) + 30px); transition:opacity 1.5s ease; }
+  #hud{ position:relative; width:min(370px,calc(var(--vw)*40)); }
+  #painel{ display:block; width:100%; height:auto; overflow:visible; filter:drop-shadow(0 8px 16px rgba(0,0,0,.45)); }
+  #aviso{ position:absolute; left:4px; bottom:100%; margin-bottom:6px; font-size:9px; letter-spacing:.25em; text-transform:uppercase; color:#e0705f; white-space:nowrap; text-shadow:0 1px 6px rgba(0,0,0,.7); }
+  #dica{ position:absolute; right:24px; bottom:calc(var(--sa-b) + 30px); font-size:10px; letter-spacing:.3em; color:var(--t2); text-transform:uppercase; text-align:right; line-height:2; transition:opacity 1.5s ease; }
   #dica b{ color:var(--t); font-weight:500; }
-  /* controles de toque */
-  #toque{ position:absolute; left:0; right:0; bottom:calc(var(--sa-b) + 18px); display:none; justify-content:space-between; align-items:flex-end; padding:0 18px; transition:opacity 1.5s ease; }
-  #toque button{ touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; border-radius:8px; font-size:10px; letter-spacing:.25em; text-indent:.25em; text-transform:uppercase; transition:background .12s, border-color .12s; }
-  #toque button.ativo{ background:rgba(220,225,230,.24); border-color:rgba(220,225,230,.5); }
-  #toque button.nega{ border-color:rgba(255,80,60,.7); }
-  #toque .cambio{ display:flex; flex-direction:column; align-items:center; gap:6px; }
-  #toque .cambio button{ width:64px; height:52px; font-size:15px; letter-spacing:0; text-indent:0; }
-  #toque .cambio b{ font-size:18px; font-weight:300; line-height:22px; }
-  #toque .pedais{ display:flex; align-items:flex-end; gap:10px; }
-  #bFreio{ width:82px; height:96px; } #bAcel{ width:82px; height:132px; }
-  #aviso{ margin-top:8px; font-size:9px; letter-spacing:.25em; text-transform:uppercase; color:#d46a5a; min-height:12px; }
-  body.touch #toque{ display:flex; } body.touch #dica{ display:none; } body.touch #hud{ left:50%; transform:translateX(-50%); bottom:calc(var(--sa-b) + 160px); text-align:center; }
-  @media (orientation:landscape){ html:not(.girado) body.touch #hud{ bottom:calc(var(--sa-b) + 18px); } }
-  body.touch .linhaInfo{ justify-content:center; } body.touch .barra{ margin-left:auto; margin-right:auto; }
-  #credito{ position:absolute; left:24px; top:calc(var(--sa-t) + 78px); font-size:9px; letter-spacing:.2em; color:#5d6267; text-transform:uppercase; max-width:calc(var(--vw)*60); line-height:1.8; }
+  /* controles de toque: cambio sequencial (aco serrilhado) e pedais de aluminio furado */
+  #base .cambio, #base .pedais{ display:none; }
+  #ui #base button{ touch-action:none; -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; -webkit-backdrop-filter:none; backdrop-filter:none; }
+  #base .cambio{ flex-direction:column; width:58px; padding:4px; border-radius:16px; flex:none;
+    background:linear-gradient(180deg,#2b2d31,#141518); border:1px solid rgba(220,225,230,.13); box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 10px 22px rgba(0,0,0,.45); }
+  #ui .cambio button{ height:50px; padding:0; border-radius:12px; border:1px solid rgba(0,0,0,.55); display:grid; place-items:center;
+    background:repeating-linear-gradient(45deg,rgba(255,255,255,.055) 0 1px,transparent 1px 4px), repeating-linear-gradient(-45deg,rgba(0,0,0,.28) 0 1px,transparent 1px 4px), linear-gradient(180deg,#4a4e53,#25272a 60%,#1c1e21);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.18), inset 0 -2px 4px rgba(0,0,0,.4); transition:transform .08s, filter .12s, box-shadow .12s; }
+  .cambio button svg{ width:16px; height:16px; fill:none; stroke:#e3e6e9; stroke-width:2.2; stroke-linecap:round; stroke-linejoin:round; filter:drop-shadow(0 1px 0 rgba(0,0,0,.8)); }
+  #ui .cambio button.ativo{ transform:scale(.96); filter:brightness(1.35); }
+  #ui .cambio button.nega{ box-shadow:inset 0 0 0 1.5px rgba(255,80,60,.75), inset 0 -2px 4px rgba(0,0,0,.4); }
+  #marchaToque{ display:block; margin:4px 3px; height:30px; line-height:30px; border-radius:7px; text-align:center; font-size:17px; font-weight:400; color:#eef0f2;
+    background:#060708; box-shadow:inset 0 1px 4px rgba(0,0,0,.95), 0 1px 0 rgba(255,255,255,.07); }
+  #base .pedais{ align-items:flex-end; gap:9px; flex:none; }
+  #ui .pedais button{ position:relative; padding:0; border-radius:12px 12px 14px 14px; border:1px solid rgba(220,225,230,.15);
+    background:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,rgba(0,0,0,.035) 1px 3px), linear-gradient(180deg,#404347 0%,#2b2d31 45%,#1a1b1e 100%);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.17), inset 0 -4px 8px rgba(0,0,0,.45), 0 10px 22px rgba(0,0,0,.45); transition:transform .08s, border-color .12s, box-shadow .12s; }
+  .pedais button::before{ content:""; position:absolute; inset:9px 8px 25px; border-radius:6px;
+    background:radial-gradient(circle at 50% 40%,#040405 0 1.6px,transparent 2.2px) 0 0/8px 8px, radial-gradient(circle at 50% 40%,#040405 0 1.6px,transparent 2.2px) 4px 4px/8px 8px,
+      radial-gradient(circle at 50% 64%,rgba(255,255,255,.13) 0 1.9px,transparent 2.5px) 0 0/8px 8px, radial-gradient(circle at 50% 64%,rgba(255,255,255,.13) 0 1.9px,transparent 2.5px) 4px 4px/8px 8px; }
+  .pedais button span{ position:absolute; left:0; right:0; bottom:9px; font-size:7.5px; letter-spacing:.3em; text-indent:.3em; color:#a3a8ad; text-transform:uppercase; }
+  #bFreio{ width:66px; height:84px; } #bAcel{ width:56px; height:122px; }
+  #ui .pedais button.ativo{ transform:translateY(2px) scale(.97); border-color:rgba(220,225,230,.42);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.1), inset 0 -2px 6px rgba(0,0,0,.5), 0 4px 10px rgba(0,0,0,.5); }
+  #ui #bFreio.ativo{ border-color:rgba(255,90,70,.55); box-shadow:inset 0 1px 0 rgba(255,255,255,.1), inset 0 -2px 6px rgba(0,0,0,.5), 0 0 18px rgba(255,40,20,.22); }
+  body.touch #dica{ display:none; }
+  body.touch #base{ left:0; right:0; bottom:calc(var(--sa-b) + 18px); display:flex; align-items:flex-end; justify-content:space-between; gap:10px; padding:0 14px; }
+  body.touch #base .cambio, body.touch #base .pedais{ display:flex; }
+  body.touch #hud{ flex:1; min-width:0; width:auto; display:flex; justify-content:center; }
+  body.touch #painel{ width:min(100%,170px); }
+  body.touch #aviso{ left:50%; transform:translateX(-50%); }
+  body.touch #painel[data-modo="cheio"]{ width:min(100%,380px); }   /* tablet: os tres mostradores */
+  html.estreito2 body.touch #base{ gap:6px; padding:0 10px; bottom:calc(var(--sa-b) + 26px); }
+  html.estreito2 #base .cambio{ width:52px; } html.estreito2 #bFreio{ width:58px; height:78px; } html.estreito2 #bAcel{ width:50px; height:112px; }
 </style>
 <!-- o modelo e a sombra comecam a baixar ja, junto com o codigo (sem esperar o three.js rodar) -->
 <script>(()=>{ // baixa ja o carro da versao escolhida (a mesma conta do js/main.js)
@@ -108,7 +126,7 @@
   if(!z&&!/[?&]gtr\b/.test(q)) try{ z=localStorage.getItem('r34.modelo')==='ztune'; }catch(e){}
   for(const [h,as] of [[z?'modelo/nevoa_ztune.glb':'modelo/r34.glb','fetch'],[z?'modelo/sombra_ztune.png':'modelo/sombra.png','image']]){
     const l=document.createElement('link'); l.rel='preload'; l.href=h; l.as=as; l.crossOrigin='anonymous'; document.head.appendChild(l); } })();</script>
-<link rel="modulepreload" href="dist/main.js?v=0961d361">
+<link rel="modulepreload" href="dist/main.js?v=ec90a68b">
 </head>
 <body>
 <div id="app">
@@ -123,27 +141,21 @@
 <div id="troca"></div>
 <div id="ui">
   <header class="some">
-    <button class="marca" id="modeloBtn" title="Versão do carro" aria-expanded="false" aria-controls="modelos"><b>Skyline GT-R</b><i class="ponto"> · </i><span class="versao"><span id="versao">R34 Nismo</span><i class="seta"></i></span></button>
+    <button class="marca" id="modeloBtn" title="Versão do carro" aria-expanded="false" aria-controls="modelos"><span class="nomes"><b>Skyline GT-R</b><span class="versao" id="versao">R34 Nismo</span></span><i class="seta"></i></button>
     <div class="acoes">
-      <button id="corBtn" title="Cor do carro" aria-expanded="false" aria-controls="cores"><i id="corAmostra"></i>Cor</button>
-      <button id="somBtn" title="Som">Som<i></i></button>
+      <button id="corBtn" class="redondo" title="Cor do carro" aria-label="Cor do carro" aria-expanded="false" aria-controls="cores"><i id="corAmostra"></i></button>
+      <button id="somBtn" class="redondo" title="Som" aria-label="Som"><svg viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13l-4.8-4H4z"/><path class="ondas" d="M15.5 9.2a4 4 0 0 1 0 5.6M18.2 6.6a7.6 7.6 0 0 1 0 10.8"/><path class="x" d="M16 9.5l5 5M21 9.5l-5 5"/></svg></button>
     </div>
   </header>
-  <div id="cores" role="menu" aria-label="Cor do carro"></div>
-  <div id="modelos" role="menu" aria-label="Versão do carro"></div>
+  <div id="cores" class="vidro" role="menu" aria-label="Cor do carro"></div>
+  <div id="modelos" class="vidro" role="menu" aria-label="Versão do carro"></div>
   <div id="credito" class="some"></div>
-  <div id="hud" class="some">
-    <div id="vel" class="mono">0<small>km/h</small></div>
-    <div class="linhaInfo"><span>Marcha<b id="marcha" class="mono">N</b></span><span>Giro<b id="rpm" class="mono">0</b></span></div>
-    <div class="barra" id="barraRpm"><i></i><span class="corte"></span></div>
-    <div class="barra turbo" id="barraTurbo"><i></i></div>
-    <div id="aviso"></div>
+  <div id="base" class="some">
+    <div class="cambio"><button id="bSobe" aria-label="Subir marcha"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button><b id="marchaToque" class="mono">N</b><button id="bReduz" aria-label="Reduzir marcha"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button></div>
+    <div id="hud"><div id="aviso"></div><svg id="painel" role="img" aria-label="Painel de instrumentos"></svg></div>
+    <div class="pedais"><button id="bFreio" aria-label="Frear"><span>Freio</span></button><button id="bAcel" aria-label="Acelerar"><span>Acel</span></button></div>
   </div>
   <div id="dica" class="some"><b>↑ / espaço</b> acelerar<br><b>↓</b> frear<br><b>→ / ←</b> sobe / reduz marcha<br>arraste para girar a câmera<br>role para zoom</div>
-  <div id="toque" class="some">
-    <div class="cambio"><button id="bSobe" aria-label="Subir marcha">▲</button><b id="marchaToque" class="mono">N</b><button id="bReduz" aria-label="Reduzir marcha">▼</button></div>
-    <div class="pedais"><button id="bFreio">Frear</button><button id="bAcel">Acelerar</button></div>
-  </div>
 </div>
 </div>
 <!-- motor de som (o mesmo do app rb26-som-motor, versao v28) -->
@@ -153,6 +165,6 @@
 <script src="som/perfil_rb26.js?v=a55e015b"></script>
 <script src="som/estereo.js?v=9ee5cc9d"></script>
 <script src="som/carro.js?v=d351cb2f"></script>
-<script type="module" src="dist/main.js?v=0961d361"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
+<script type="module" src="dist/main.js?v=ec90a68b"></script><!-- js/main.js e o que ele importa, juntos e comprimidos por ferramentas/construir.mjs -->
 </body>
 </html>

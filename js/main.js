@@ -11,11 +11,13 @@ import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarFeixe, criarNeve
 import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG, luzLarga, marcarPintura } from './carro3d.js';
 import { CORES, criarPintura, painelCores } from './pintura.js';
 import { Som } from './som.js';
+import { criarPainel } from './painel.js';
 /* global Carro, RB26_PARTIDA */
 
 const $=id=>document.getElementById(id);
 const toqueTela=matchMedia('(pointer: coarse)').matches; if(toqueTela) document.body.classList.add('touch');
 const qs=new URLSearchParams(location.search);
+const painel=criarPainel($('painel'));
 const Lant=window.Lanternas; Lant.progresso(0.15); // three.js chegou
 
 // ---------- render ----------
@@ -40,13 +42,14 @@ const lateral=new THREE.DirectionalLight(0x9aa3ad,0.25); lateral.position.set(-1
 let carro3d;
 // versoes do carro (o nome no topo abre a lista): o R34 GT-R e o Nismo Z-Tune, a versao Nevoa (o modelo do Lexyc16
 // modificado no Blender, ver ferramentas/ztune_r34.py). O site lembra a escolha; ?ztune ou ?gtr no endereco escolhem sem guardar.
-// O credito de cada versao fica embaixo do nome; o do Lexyc16 (CC BY 4.0) aparece nas duas.
+// O credito de cada versao fica numa linha pequena no rodape; o do Lexyc16 (CC BY 4.0) aparece nas duas.
 const LINK_LEXYC='<a href="https://sketchfab.com/3d-models/nissan-skyline-r34-gt-r-ff8fb2251dfa4bb9979e7022c5a6666c" target="_blank" rel="noopener">';
+const CC_BY='<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>';
 const MODELOS={
   gtr:  {nome:'R34 GT-R',     titulo:'R34 Nismo',         glb:'modelo/r34.glb',         sombra:'modelo/sombra.png',
-         credito:LINK_LEXYC+'Modelo 3D: “Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0 · modificado</a>'},
+         credito:'Modelo 3D '+LINK_LEXYC+'“Nissan Skyline R34 GT-R” · Lexyc16</a> · '+CC_BY+' · modificado'},
   ztune:{nome:'Nismo Z-Tune', titulo:'R34 Nismo Z-Tune',  glb:'modelo/nevoa_ztune.glb', sombra:'modelo/sombra_ztune.png',
-         credito:'Modelo 3D: R34 Z-Tune Névoa · poppilucas · baseado em '+LINK_LEXYC+'“Nissan Skyline R34 GT-R” · Lexyc16 · CC BY 4.0</a>'},
+         credito:'Z-Tune Névoa · poppilucas · base '+LINK_LEXYC+'“Nissan Skyline R34 GT-R” · Lexyc16</a> · '+CC_BY},
 };
 const CHAVE_MODELO='r34.modelo';
 let modeloAtual=qs.has('ztune')?'ztune':qs.has('gtr')?'gtr':(()=>{ try{ const m=localStorage.getItem(CHAVE_MODELO); return MODELOS[m]?m:'gtr'; }catch(e){ return 'gtr'; } })();
@@ -171,9 +174,9 @@ async function trocarModelo(id){
   }catch(e){ console.error('a versao nao trocou',e); cortina.classList.remove('ativo'); }
   trocando=false; botaoModelo.classList.remove('carregando'); marcarModelos();
 }
-// a lista abre logo abaixo do nome (no celular ele tem 2 linhas); aberta, esconde o credito que ficaria atras dela
-const abrirModelos=v=>{ if(v) painelModelos.style.top=(botaoModelo.offsetTop+botaoModelo.offsetHeight+6)+'px';
-  painelModelos.classList.toggle('aberto',v); $('credito').style.visibility=v?'hidden':'';
+// a lista abre logo abaixo do nome
+const abrirModelos=v=>{ if(v) painelModelos.style.top=(botaoModelo.offsetTop+botaoModelo.offsetHeight+8)+'px';
+  painelModelos.classList.toggle('aberto',v);
   botaoModelo.classList.toggle('aberto',v); botaoModelo.setAttribute('aria-expanded',v); };
 function marcarModelos(){ for(const b of painelModelos.querySelectorAll('button')) b.classList.toggle('escolhida',b.dataset.modelo===modeloAtual); }
 for(const [id,m] of Object.entries(MODELOS)){
@@ -187,7 +190,9 @@ window.__trocarModelo=trocarModelo;
 
 function redimensionar(){
   // Tela (js/tela.js): tamanho do app; com o celular deitado ele continua em pe
-  const w=Tela.w, h=Tela.h; document.documentElement.classList.toggle('estreito',w<520); document.documentElement.classList.toggle('estreito2',w<370); renderer.setSize(w,h,false); composer.setSize(w,h); alvoCena.setSize(Math.round(w*PR),Math.round(h*PR)); camera.aspect=w/h;
+  const w=Tela.w, h=Tela.h; document.documentElement.classList.toggle('estreito',w<520); document.documentElement.classList.toggle('estreito2',w<370);
+  renderer.setSize(w,h,false); composer.setSize(w,h); alvoCena.setSize(Math.round(w*PR),Math.round(h*PR)); camera.aspect=w/h;
+  painel.definirModo(toqueTela&&w<700?'compacto':'cheio'); // celular em pe: so o conta-giros, entre o cambio e os pedais
   trat.uniforms.uAspecto.value=w/h; neve.uni.uPx.value=h*PR/900; atualizarFov(0);
 }
 let fovBase=30;
@@ -212,7 +217,7 @@ function cambio(){ // cambio manual (setas). Em ponto morto o motor so gira solt
   noCorte=carro.rpm>carro.limite-450&&ent.acel>0.5&&carro.marcha<6?noCorte+1:0;   // segurando no corte: lembra de subir a marcha
   if(noCorte===50){ carro.aviso=toqueTela?'Suba a marcha ▲':'Suba a marcha →'; carro.avisoT=2; }
 }
-let noCorte=0, emN=0, lembrouN=false;
+let noCorte=0, emN=0, lembrouN=false, marchaVista='', avisoVisto=null;
 function trocarMarcha(d){ if(!carro.ligado||estado!=='ligado') return false;
   const antes=carro.marcha; fisica(); d>0?carro.subir():carro.reduzir(); const mudou=carro.marcha!==antes; fisica(); // troca soa na hora
   if(mudou&&navigator.vibrate) navigator.vibrate(8); return mudou; }
@@ -417,12 +422,12 @@ function atualizar(dt,fixo){
 
   // painel e topo aparecem no fim da volta
   if(carro.ligado&&tp>4.8&&!topoMostrado){ topoMostrado=true; document.querySelector('header').classList.remove('some'); $('credito').classList.remove('some'); }
-  if(carro.ligado&&tp>5.6&&!hudMostrado){ hudMostrado=true; for(const id of ['hud','dica','toque']) $(id).classList.remove('some'); }
+  if(carro.ligado&&tp>5.6&&!hudMostrado){ hudMostrado=true; for(const id of ['base','dica']) $(id).classList.remove('some'); }
   if(hudMostrado){
-    $('vel').innerHTML=Math.round(v*3.6)+'<small>km/h</small>';
-    $('marcha').textContent=$('marchaToque').textContent=carro.marcha===0?'N':carro.marcha; $('aviso').textContent=carro.aviso||''; $('rpm').textContent=Math.round(carro.rpm/10)*10;
-    $('barraRpm').firstElementChild.style.width=Math.min(100,carro.rpm/80)+'%';
-    $('barraTurbo').firstElementChild.style.width=Math.round(carro.boost*100)+'%';
+    painel.atualizar(v*3.6,carro.rpm,carro.boost,carro.marcha,carro.ligado,carro.limite,dt);
+    const g=carro.marcha===0?'N':String(carro.marcha), av=carro.aviso||'';
+    if(marchaVista!==g) $('marchaToque').textContent=marchaVista=g;
+    if(avisoVisto!==av) $('aviso').textContent=avisoVisto=av;
   }
 }
 // pronto: coloca a camera na pose da entrada, compila os shaders e desenha um quadro (sem engasgo na hora de ligar)
