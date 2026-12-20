@@ -187,6 +187,33 @@ function usarAO(material,forca){
       #endif`); };
   chaveDoPrograma(material,'ao'+forca);
 }
+// O carro e oco: vistas pela frente, atraves da janela, as lanternas acesas apareciam dentro da cabine. A lente tem
+// as duas faces (sem elas o rebaixo de dentro fica com buraco), entao o brilho dela depende de onde a camera esta:
+// de tras e de lado acende normal; da frente (de onde so daria para ver a lanterna por dentro do carro) fica apagada e escura.
+// No mundo a traseira do carro aponta para +z (raiz girada 90 graus).
+function lanternaSoPorFora(m){
+  const antes=m.onBeforeCompile;
+  m.onBeforeCompile=(sh,rd)=>{ if(antes) antes(sh,rd);
+    sh.vertexShader='varying vec3 vPLant;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n  vPLant=(modelMatrix*vec4(transformed,1.0)).xyz;');
+    sh.fragmentShader='varying vec3 vPLant;\n'+sh.fragmentShader
+      .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n  float vistaLant=smoothstep(-0.3,-0.1,normalize(cameraPosition-vPLant).z);\n  totalEmissiveRadiance*=vistaLant;')
+      .replace('#include <dithering_fragment>','#include <dithering_fragment>\n  gl_FragColor.rgb*=mix(0.15,1.0,vistaLant);'); };   // vista por dentro: escura como a cabine
+  chaveDoPrograma(m,'lantFora');
+}
+// A luz vermelha do freio na neve (luzCauda em main.js) nao tem sombra: no carro ela acendia, por dentro da lataria,
+// as bordas que olham para tras (friso da janela, porta, macaneta, caixas de roda). No carro ela so vale na ponta de tras.
+export const uniTraseira={value:2.4};   // z (no mundo) da ponta de tras do carro; main.js atualiza a cada quadro
+export function luzCaudaSoAtras(material){
+  if(material.userData.luzCauda||!material.isMeshStandardMaterial) return; material.userData.luzCauda=true;
+  const antes=material.onBeforeCompile;
+  material.onBeforeCompile=(sh,rd)=>{ if(antes) antes(sh,rd);
+    sh.uniforms.uZTraseira=uniTraseira;
+    sh.vertexShader='varying float vZMundo;\n'+sh.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\n  vZMundo=(modelMatrix*vec4(transformed,1.0)).z;');
+    sh.fragmentShader='varying float vZMundo;\nuniform float uZTraseira;\n'+sh.fragmentShader.replace('#include <lights_fragment_begin>',
+      THREE.ShaderChunk.lights_fragment_begin.replace('getPointLightInfo( pointLight, geometryPosition, directLight );',
+        'getPointLightInfo( pointLight, geometryPosition, directLight );\n\t\tdirectLight.color*=smoothstep(uZTraseira-1.0,uZTraseira-0.55,vZMundo);')); };
+  chaveDoPrograma(material,'lc');
+}
 function chaveDoPrograma(material,chave){
   (material.userData.chaves||(material.userData.chaves=[])).push(chave);
   material.customProgramCacheKey=()=>material.userData.chaves.join('|');
@@ -301,7 +328,7 @@ export async function carregarR34(url,progresso){
   const ge=paraFloat(P.Material004), be=caixaDe(ge,p=>p.x<-1.9&&p.y<0.5);
   const escape=be.isEmpty()?new THREE.Vector3(-2.44,0.3,0.5):new THREE.Vector3(be.min.x-0.05,(be.min.y+be.max.y)/2,(be.min.z+be.max.z)/2);
   const gl=paraFloat(P.Material009), bl=caixaDe(gl), lanternas=medirLanternas(gl);
-  M.halo=criarHalos(corpo,lanternas);
+  M.halo=criarHalos(corpo,lanternas); lanternaSoPorFora(P.Material009.material);
   raiz.rotation.y=Math.PI/2;
   const tras=rodas.filter(r=>r.x<0), frente=rodas.filter(r=>r.x>0);
   return {raiz,corpo,rodas,farois,M,raio,

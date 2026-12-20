@@ -8,7 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { COR_NEVOA, ambienteReflexos, criarCeu, criarChao, criarFeixe, criarNeve, criarVentoRasteiro, Nevoa, Poeira, texturasFumaca, TratamentoShader } from './ambiente.js';
-import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG, luzLarga, marcarPintura } from './carro3d.js';
+import { criarCarroProvisorio, carregarR34, sombraDeContato, gerarSombra, sombraPNG, luzLarga, luzCaudaSoAtras, uniTraseira, marcarPintura } from './carro3d.js';
 import { CORES, criarPintura, painelCores } from './pintura.js';
 import { Som } from './som.js';
 import { criarPainel } from './painel.js';
@@ -67,9 +67,11 @@ catch(e){ console.error('modelo 3D nao carregou, usando o provisorio',e); carro3
 const RUG_LUZ=0.4; // as luzes da cena no verniz e no vidro: brilho largo e suave (ver luzLarga)
 const reflexoCarro=[]; let envCarro=null, ganhoReflexo=1; // o reflexo fotografado (para o carro que entrar depois, na troca de versao)
 function prepararReflexo(c){ c.raiz.traverse(o=>{ if(!o.isMesh) return; for(const m of [].concat(o.material)){
-  if(!m.isMeshStandardMaterial||m.roughness>0.5||reflexoCarro.includes(m)) continue;
-  m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); luzLarga(m,RUG_LUZ);
-  if(envCarro){ m.envMap=envCarro; m.userData.envBase=m.userData.envOrig*ganhoReflexo; m.needsUpdate=true; } } }); }
+  if(!m.isMeshStandardMaterial) continue;
+  if(m.roughness<=0.5&&!reflexoCarro.includes(m)){
+    m.userData.envOrig=m.envMapIntensity; reflexoCarro.push(m); luzLarga(m,RUG_LUZ);
+    if(envCarro){ m.envMap=envCarro; m.userData.envBase=m.userData.envOrig*ganhoReflexo; m.needsUpdate=true; } }
+  luzCaudaSoAtras(m); } }); }   // sempre depois de luzLarga: ela procura o trecho das luzes que luzCaudaSoAtras troca
 prepararReflexo(carro3d);
 marcarPintura(carro3d.M.pintura); // a pintura pode ter cor no site preto e branco (js/pintura.js)
 const brilhoReflexo=k=>{ for(const m of reflexoCarro) m.envMapIntensity=m.userData.envBase*k; };
@@ -360,7 +362,7 @@ function atualizar(dt,fixo){
     feixes[i].uni.uLuz.value=farol; feixes[i].uni.uTravel.value=travel; feixes[i].uni.uTempo.value=relogio;
     (i?uniFarol.uL1:uniFarol.uL0).value.copy(tmpV); (i?uniFarol.uD1:uniFarol.uD0).value.copy(tmpD);
   });
-  tmpV.copy(carro3d.traseira); tmpV.x-=1.0-0.55*abertura*(1-freio); tmpV.y=0.55; carro3d.raiz.localToWorld(tmpV); luzCauda.position.copy(tmpV); tmpV.copy(carro3d.traseira); carro3d.raiz.localToWorld(tmpV);
+  tmpV.copy(carro3d.traseira); tmpV.x-=1.0-0.55*abertura*(1-freio); tmpV.y=0.55; carro3d.raiz.localToWorld(tmpV); luzCauda.position.copy(tmpV); tmpV.copy(carro3d.traseira); carro3d.raiz.localToWorld(tmpV); uniTraseira.value=tmpV.z;
   poeira.mat.uniforms.uCauda.value.copy(tmpV); poeira.mat.uniforms.uFreio.value=(carro.ligado?0.12:0)+freio;
   nevoa.mat.uniforms.uCauda.value.copy(tmpV); nevoa.mat.uniforms.uFreio.value=freio*0.6;
 
